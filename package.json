@@ -5,6 +5,25 @@
   "type": "module",
   "license": "MIT",
   "description": "Portable Windows ICMP monitor with per-target history and XLSX export",
+  "author": "PingLedger contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BeautyAppears/pingledger.git"
+  },
+  "homepage": "https://github.com/BeautyAppears/pingledger#readme",
+  "bugs": {
+    "url": "https://github.com/BeautyAppears/pingledger/issues"
+  },
+  "keywords": [
+    "icmp",
+    "ping",
+    "monitor",
+    "tauri",
+    "vue",
+    "windows",
+    "sqlite",
+    "xlsx"
+  ],
   "engines": {
     "node": ">=22"
   },

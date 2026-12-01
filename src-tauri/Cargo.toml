@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 description = "Portable Windows ICMP monitor with per-target history and XLSX export"
+repository = "https://github.com/BeautyAppears/pingledger"
+homepage = "https://github.com/BeautyAppears/pingledger"
+readme = "../README.md"
+keywords = ["icmp", "ping", "monitor", "windows", "tauri"]
+categories = ["network-programming", "gui"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 [dependencies]

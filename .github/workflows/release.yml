@@ -8,9 +8,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -30,19 +35,51 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      # 版本号分散在三个清单里，标签又不参与构建，先对齐再打包，避免发出版本错的产物。
+      - name: Check version consistency
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $cargoVersion = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          $tauriVersion = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($cargoVersion -ne $version -or $tauriVersion -ne $version) {
+            throw "版本不一致：package.json=$version, Cargo.toml=$cargoVersion, tauri.conf.json=$tauriVersion"
+          }
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "标签 ${{ github.ref_name }} 与 package.json 版本 v$version 不一致"
+          }
+          Write-Host "发布版本 v$version"
+
       - name: Build portable executable
         run: pnpm run build:app
 
-      - name: Write checksum
+      # 资产名带上版本，下载后能直接看出对应哪一版；同时附上许可证与第三方声明。
+      - name: Package release assets
         shell: pwsh
         run: |
-          $hash = (Get-FileHash release/pingledger.exe -Algorithm SHA256).Hash.ToLower()
-          Set-Content -Path release/pingledger.exe.sha256 -Value "$hash  pingledger.exe" -Encoding ascii
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $asset = "PingLedger-$version-windows-x64.exe"
+          Copy-Item release/pingledger.exe "release/$asset" -Force
+          $hash = (Get-FileHash "release/$asset" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "release/$asset.sha256" -Value "$hash  $asset" -Encoding ascii
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md release/ -Force
+          Get-ChildItem release | Select-Object Name, Length
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          name: PingLedger ${{ github.ref_name }}
+          body: |
+            便携版 Windows x64 单文件，放到可写目录即可运行，数据保存在 exe 同级的 `data/pingledger.db`。
+
+            - 下载 `PingLedger-<版本>-windows-x64.exe`，同目录的 `.sha256` 可用于校验完整性
+            - 需要 Microsoft Edge WebView2 Runtime（Windows 11 自带）
+            - exe 未做代码签名，首次运行可能出现 SmartScreen 提示，请核对 SHA256 后自行决定
+            - 许可证见 `LICENSE`，第三方组件见 `THIRD-PARTY-NOTICES.md`
           files: |
-            release/pingledger.exe
-            release/pingledger.exe.sha256
+            release/PingLedger-*-windows-x64.exe
+            release/PingLedger-*-windows-x64.exe.sha256
+            release/LICENSE
+            release/THIRD-PARTY-NOTICES.md
+          fail_on_unmatched_files: true
           generate_release_notes: true

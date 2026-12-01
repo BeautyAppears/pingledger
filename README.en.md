@@ -2,6 +2,9 @@
 
 [中文](README.md)
 
+[![CI](https://github.com/BeautyAppears/pingledger/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BeautyAppears/pingledger/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A portable, local-first ICMP monitor for Windows. Watch a batch of hosts side by side, keep a real SQLite history, and export the current window as an Excel workbook. Single executable, no installer, no telemetry.
 
 > Status: 0.1.0 preview, Windows x64. UI is currently Chinese.
@@ -29,7 +32,7 @@ Most small ping utilities show a live table but forget it when you close them. P
 
 ## Quick start
 
-1. Download `pingledger.exe` from Releases and put it in a writable folder (Desktop, `D:\Tools\PingLedger`, …). Do not put it in `Program Files`.
+1. Download `PingLedger-<version>-windows-x64.exe` from [Releases](https://github.com/BeautyAppears/pingledger/releases/latest) and put it in a writable folder (Desktop, `D:\Tools\PingLedger`, …). Do not put it in `Program Files`. Each release ships a `.sha256` file you can check with `certutil -hashfile <exe> SHA256`. The exe is unsigned, so SmartScreen may warn on first run.
 2. Run it. Paste one target per line, e.g. `8.8.8.8 Google DNS`, pick a group, click **添加目标** (Add targets).
 3. Set interval, timeout, **每目标包数** (packets per target, 0 = continuous) and whether to **保存结果** (save results), then click **开始监测** (Start monitoring). Each start creates a new unnamed result group. Monitoring runs in Rust, so it keeps sampling while the window is minimized or hidden. The top tabs switch between **监测** (monitor), **保存结果列表** (saved results) and **设置** (settings); the close-button behavior lives on the settings page. Clicking a sidebar group (**全部目标** or any saved group) only switches the monitoring scope; press **开始监测** to probe the enabled targets in that scope.
 4. While monitoring the buttons are **暂停监测** (pause) and **结束监测** (end). Pausing lets in-flight probes finish and keeps their samples; **继续监测** (resume) appends new samples to the same group.
@@ -46,7 +49,7 @@ Most small ping utilities show a live table but forget it when you close them. P
 - Ordinary samples are kept for 7 days and pruned hourly; samples of finished result groups are kept until the group is deleted from **保存结果列表**. The live table loads at most 10,000 samples per target.
 - Deleting a target removes its samples from every result group as well.
 - Only one instance per data directory; launching again brings the existing window to the front.
-- Renamed from PingLab: if `data/pinglab.db` is still there, it is copied to `data/pingledger.db` on first start and the old file is kept. A database from `%APPDATA%\org.pinglab.desktop` is also migrated when the portable database does not exist.
+- Renamed from PingLab: if `data/pinglab.db` is still there, it is copied to `data/pingledger.db` on first start and the old file is kept. A database from `%APPDATA%\org.pinglab.desktop` is also migrated when the portable database does not exist. The current application identifier is `org.pingledger.desktop`.
 
 ## How it works
 
@@ -65,6 +68,8 @@ The UI talks to Rust with `invoke`, and Rust pushes every probe result back as a
 Requirements: Node.js 22, pnpm 10, Rust stable (x64 MSVC), Visual Studio 2022 Build Tools with the C++ desktop workload, Windows SDK.
 
 ```powershell
+git clone https://github.com/BeautyAppears/pingledger.git
+cd pingledger
 pnpm install --frozen-lockfile
 npm run build:app
 ```
@@ -83,6 +88,16 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 Debug builds load `devUrl` (`http://localhost:1420`); `npm run dev:tauri` starts Vite through `beforeDevCommand`, while a binary produced by plain `cargo build` needs `npm run dev` running. Only `npm run build:app` embeds `dist` and produces a self-contained executable.
 
+## Releases
+
+GitHub Actions runs the type check, frontend tests and Rust tests on `main`. Pushing a `v*` tag builds the portable exe on Windows, writes a SHA256 and creates a GitHub Release.
+
+1. Keep the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` in sync.
+2. Commit and push.
+3. Tag and push, e.g. `git tag v0.1.0 && git push origin v0.1.0`.
+
+The workflow fails when the tag and the three version fields disagree. Assets are `PingLedger-<version>-windows-x64.exe`, its `.sha256`, `LICENSE` and `THIRD-PARTY-NOTICES.md`.
+
 ## Limitations
 
 - Windows only. Probing shells out to the localized `PING.EXE`; Chinese and English output are parsed, other locales may show parse errors.
@@ -93,4 +108,4 @@ Debug builds load `devUrl` (`http://localhost:1420`); `npm run dev:tauri` starts
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+MIT — see [LICENSE](LICENSE). Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Issues and pull requests are welcome; read [AGENTS.md](AGENTS.md) before changing code.

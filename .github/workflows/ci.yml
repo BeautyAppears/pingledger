@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -14,6 +17,7 @@ jobs:
     # Rust 测试包含真实回环探测、单实例互斥量等 Windows 专属用例，
     # 前端构建产物也是 cargo test 编译 Tauri 上下文的前提，所以统一在 Windows 上跑。
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
