@@ -1,0 +1,19 @@
+[package]
+name = "pingledger"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Portable Windows ICMP monitor with per-target history and XLSX export"
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2.8.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+rust_xlsxwriter = { version = "0.104", features = ["constant_memory"] }
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }

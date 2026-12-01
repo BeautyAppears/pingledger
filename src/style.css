@@ -1,0 +1,1309 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+main {
+  color-scheme: light;
+  --bg: #f3f6f9;
+  --panel: #fff;
+  --subtle: #f1f5f9;
+  --line: #dce4ed;
+  --border: #aebdca;
+  --text: #142538;
+  --muted: #506478;
+  --accent: #1953b1;
+  --selected: #e8f0fe;
+  --positive: #096b54;
+  --positive-bg: #e9f6f1;
+  --warning: #86530c;
+  --warning-bg: #fbf1df;
+  --error: #a12634;
+  --error-bg: #fcecef;
+  display: flex;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+main[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101822;
+  --panel: #172331;
+  --subtle: #1e2c3d;
+  --line: #2d4054;
+  --border: #566a7e;
+  --text: #edf3fa;
+  --muted: #adc0d3;
+  --accent: #a0c1ff;
+  --selected: #263d60;
+  --positive: #83dcc1;
+  --positive-bg: #1d3b38;
+  --warning: #ffcc85;
+  --warning-bg: #423426;
+  --error: #ffacb6;
+  --error-bg: #46303c;
+}
+
+@media (prefers-color-scheme: dark) {
+  main[data-theme="system"] {
+    color-scheme: dark;
+    --bg: #101822;
+    --panel: #172331;
+    --subtle: #1e2c3d;
+    --line: #2d4054;
+    --border: #566a7e;
+    --text: #edf3fa;
+    --muted: #adc0d3;
+    --accent: #a0c1ff;
+    --selected: #263d60;
+    --positive: #83dcc1;
+    --positive-bg: #1d3b38;
+    --warning: #ffcc85;
+    --warning-bg: #423426;
+    --error: #ffacb6;
+    --error-bg: #46303c;
+  }
+}
+
+aside {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-self: flex-start;
+  flex: 0 0 158px;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  height: 100vh;
+  padding: 18px 12px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+/* 侧栏上下各占一半；分组项固定高度，分组多时只让导航自己滚动。 */
+.side-top {
+  display: flex;
+  flex: 1 1 50%;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.brand {
+  margin-left: 5px;
+  font-size: 19px;
+  font-weight: 720;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+
+.brand span {
+  color: var(--positive);
+}
+
+/* 版本号单独占一行，避免 158px 侧边栏里被挤到边框外。 */
+.brand small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* 分组从顶部开始排列，剩余空白留在下半截，行高不被拉伸。 */
+.side-top nav {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 4px;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 每个分组一项固定高度，分组多时只让导航自己滚动。 */
+.group-button {
+  display: flex;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  border-color: transparent;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.group-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.group-count {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-button.chosen .group-count {
+  color: var(--accent);
+}
+
+.group-button.chosen {
+  color: var(--accent);
+  background: var(--selected);
+  font-weight: 650;
+}
+
+.side-runs {
+  display: flex;
+  flex: 1 1 50%;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.side-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 5px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.side-error {
+  overflow: hidden;
+  padding: 0 5px;
+  color: var(--error);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-empty {
+  padding: 2px 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.run-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.run-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+
+.run-item:hover,
+.run-item:focus-within {
+  background: var(--subtle);
+}
+
+.run-item.current {
+  background: var(--selected);
+}
+
+.run-item.viewing .run-name {
+  color: var(--accent);
+}
+
+.run-open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 4px 6px;
+  overflow: hidden;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.run-open:hover:enabled {
+  background: transparent;
+}
+
+.run-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 640;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-open small {
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 悬停/聚焦时才浮出操作，平时把宽度让给结果名称。 */
+.run-actions {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 6px;
+  background: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.run-item:hover .run-actions,
+.run-item:focus-within .run-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.side-all {
+  flex-shrink: 0;
+  padding: 4px 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  text-align: left;
+}
+
+.workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100vh;
+  padding: 12px clamp(12px, 2vw, 22px) 10px;
+}
+
+/* 顶部导航：监测 / 保存结果列表 / 设置。 */
+.top-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 7px;
+  margin-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+
+.top-tabs > button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.top-tabs > button:enabled:hover {
+  border-color: transparent;
+  background: var(--selected);
+}
+
+.top-tabs > button.chosen {
+  background: var(--selected);
+  color: var(--accent);
+}
+
+.tab-count {
+  margin-left: 3px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.running-badge {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--positive-bg);
+  color: var(--positive);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+/* 每个页面自己撑满剩余高度，页面之间不共享滚动。 */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page-head {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 9px;
+}
+
+.page-head h1 {
+  margin: 0 0 2px;
+  font-size: 17px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+
+.page-head p {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+p {
+  margin: 0;
+}
+
+.muted,
+small,
+.table-note,
+label {
+  color: var(--muted);
+}
+
+/* 监测页第一行：探测参数、保存开关、监测状态机按钮，右侧是导出。 */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.controls .field {
+  flex: 0 0 92px;
+}
+
+.controls-spacer {
+  flex: 1;
+}
+
+/* 开始 / 暂停 / 继续 / 结束 成对出现，宽度保持一致避免跳动。 */
+.session-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.session-actions button {
+  min-width: 92px;
+}
+
+.controls .switch {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 7px;
+  font-weight: 600;
+}
+
+.controls .switch input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button:enabled:hover {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+button:disabled,
+input:disabled,
+textarea:disabled,
+select:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+button.primary {
+  background: #225cbd;
+  border-color: #225cbd;
+  color: white;
+  font-weight: 650;
+}
+
+button.primary:enabled:hover {
+  background: #174992;
+}
+
+.panel {
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+/* 表格占据窗口剩余高度，页面本身不滚动。 */
+.monitor-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.toolbar input {
+  flex: 1;
+}
+
+.timeout-badge {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.alert-badge {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.saving {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+table {
+  width: 100%;
+  min-width: 960px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 固定列宽，剩余空间全部留给趋势列。 */
+.col-enable { width: 110px; }
+.col-target { width: 180px; }
+.col-trend { width: auto; }
+.col-current { width: 72px; }
+.col-value { width: 64px; }
+.col-pair { width: 104px; }
+.col-count { width: 48px; }
+.col-action { width: 76px; }
+
+th,
+td {
+  padding: 5px 7px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+tr > :nth-child(-n+3) {
+  text-align: left;
+}
+
+td:last-child {
+  text-align: center;
+}
+
+.enable-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.enable-header span {
+  font-size: 11px;
+}
+
+.enable-header button {
+  padding: 1px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+}
+
+/* 监测表的「目标 / 备注」列横向滚动时保持可见。 */
+.monitor-table tr > :nth-child(2) {
+  position: sticky;
+  left: 0;
+}
+
+.monitor-table th:nth-child(2) {
+  z-index: 3;
+}
+
+.monitor-table td:nth-child(2) {
+  z-index: 1;
+  background: var(--panel);
+}
+
+.target-cell {
+  overflow: hidden;
+}
+
+.target-cell small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name {
+  width: 100%;
+  padding: 1px 2px;
+  border-color: transparent;
+  font-weight: 640;
+}
+
+.name:hover {
+  border-color: var(--line);
+}
+
+input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #225cbd;
+  vertical-align: middle;
+}
+
+svg {
+  display: block;
+  color: var(--positive);
+}
+
+/* 趋势列拿到剩余宽度后，曲线跟着列宽拉伸。 */
+.trend-cell svg {
+  width: 100%;
+  height: 28px;
+}
+
+tbody tr:hover td {
+  background: var(--subtle);
+}
+
+.monitor-table tbody tr:hover td:nth-child(2) {
+  background: var(--subtle);
+}
+
+.result {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 650;
+}
+
+.result.reply {
+  color: var(--positive);
+  background: var(--positive-bg);
+}
+
+.result.timeout {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+
+.error,
+.result.unreachable,
+.result.failed {
+  color: var(--error);
+}
+
+.result.unreachable,
+.result.failed,
+.notice.error {
+  background: var(--error-bg);
+}
+
+.export-notice {
+  overflow-wrap: anywhere;
+}
+
+/* 行尾操作：重置样本与删除共用一列，两个图标按钮居中排列。 */
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 24px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.row-action.reset {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.row-action.remove {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.empty {
+  padding: 27px 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.table-note {
+  margin: 6px 2px 0;
+  font-size: 11px;
+}
+
+.add {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 10px;
+  margin-top: 9px;
+}
+
+.add-actions {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.add-actions button {
+  justify-self: start;
+}
+
+textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+label input,
+label select,
+label textarea {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.notice {
+  margin: 8px 0;
+  font-size: 12px;
+}
+
+.notice.error {
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.notice:empty {
+  display: none;
+}
+
+/* 复制等即时反馈走浮层，不再挤占表格的竖向空间。 */
+.toast-layer {
+  position: fixed;
+  z-index: 30;
+  inset: auto 0 18px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.toast {
+  max-width: min(560px, calc(100vw - 40px));
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 6px 22px rgb(15 30 45 / 18%);
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  animation: toast-in 140ms ease-out;
+}
+
+.toast.error {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* 保存结果列表页：表格占据剩余高度，只在表格内部滚动。 */
+.results-page {
+  gap: 4px;
+}
+
+.results-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.results-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.results-table {
+  min-width: 840px;
+  table-layout: auto;
+  white-space: nowrap;
+}
+
+.results-table th,
+.results-table td {
+  text-align: left;
+}
+
+.results-table td.result-actions {
+  text-align: right;
+}
+
+.results-table td.result-actions button {
+  margin-left: 4px;
+  padding: 2px 7px;
+}
+
+.results-table tr.viewing td {
+  background: var(--selected);
+}
+
+.results-table tr.current td {
+  background: var(--positive-bg);
+}
+
+.results-table input.name {
+  width: min(260px, 100%);
+  border-color: var(--border);
+  background: var(--panel);
+  font-weight: 640;
+}
+
+/* 名称本身就是改名入口，平时看起来像纯文本。 */
+.name-button {
+  max-width: 260px;
+  padding: 1px 3px;
+  overflow: hidden;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 640;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name-button:hover:enabled {
+  border-color: var(--line);
+  background: var(--panel);
+}
+
+.run-flag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--positive-bg);
+  color: var(--positive);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+/* 结果列表里的补充说明，例如“3 个未勾选”。 */
+.run-note {
+  margin-left: 3px;
+  color: var(--warning);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* 设置页：卡片网格，窄窗口自动换行。 */
+.settings-page {
+  overflow: auto;
+}
+
+.settings-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-card h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.choice {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.choice:hover {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.choice input {
+  margin-top: 2px;
+}
+
+.choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.choice strong {
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.settings-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.settings-list div {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.settings-list dt {
+  color: var(--muted);
+}
+
+.settings-list dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.settings-about {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+/* 查看结果时的横幅：说明当前看到的是哪个结果组。 */
+.record-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--selected);
+  color: var(--text);
+}
+
+/* 趋势单元格整体可点击，打开整窗曲线弹窗。 */
+.trend-button {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.trend-button svg {
+  display: block;
+  width: 100%;
+  height: 28px;
+}
+
+/* 弹窗：整体曲线。 */
+.dialog-backdrop {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(8 18 30 / 42%);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(880px, 100%);
+  max-height: min(78vh, 760px);
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 18px 48px rgb(8 18 30 / 28%);
+}
+
+.trend-dialog {
+  width: min(780px, 100%);
+}
+
+.dialog-header {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.dialog-header h2 {
+  margin: 0 0 2px;
+  font-size: 16px;
+}
+
+.dialog-header p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.dialog-close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-color: transparent;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.danger {
+  color: var(--error);
+}
+
+/* 统计行与分桶选择并排；窄窗口时换行。 */
+.trend-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.trend-bucket {
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.trend-bucket select {
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+.trend-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+}
+
+.trend-summary div {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.trend-summary dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.trend-summary dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-chart-wrap {
+  position: relative;
+}
+
+/* 切换分桶粒度时保留旧曲线，只提示正在更新。 */
+.trend-busy {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.trend-chart {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.trend-chart .axis {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+/* 时间刻度网格，帮助判断数据落在哪个时间点。 */
+.trend-chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: 0.7;
+}
+
+.trend-chart .axis-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.trend-chart .range {
+  stroke: var(--accent);
+  stroke-width: 0.6;
+  opacity: 0.35;
+}
+
+.trend-chart .trend-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trend-chart .loss {
+  stroke: var(--error);
+  stroke-width: 2;
+}
+
+.trend-chart .crosshair {
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+.trend-chart .dot {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+/* 悬停读数放在图表下方，半透明，避免遮住曲线。 */
+.trend-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: baseline;
+  min-height: 20px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--subtle);
+  background: color-mix(in srgb, var(--subtle) 82%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* 没有悬停时只留一行提示，不画背景，避免看起来像被选中的面板。 */
+.trend-readout.hint {
+  border-color: transparent;
+  background: transparent;
+}
+
+.trend-readout strong {
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-readout span {
+  white-space: nowrap;
+}
+
+.trend-readout b {
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-dialog .table-note {
+  margin-top: 6px;
+}
+
+@media (max-width: 950px) {
+  aside {
+    flex-basis: 139px;
+  }
+
+  .brand {
+    margin-left: 2px;
+    font-size: 17px;
+  }
+
+  .add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build portable executable
+        run: pnpm run build:app
+
+      - name: Write checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash release/pingledger.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path release/pingledger.exe.sha256 -Value "$hash  pingledger.exe" -Encoding ascii
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/pingledger.exe
+            release/pingledger.exe.sha256
+          generate_release_notes: true

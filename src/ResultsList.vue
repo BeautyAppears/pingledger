@@ -1,0 +1,56 @@
+<script setup lang="ts">
+import { formatStamp, type RunInfo } from './records';
+
+const props = defineProps<{
+  runs: RunInfo[];
+  currentId: number | null;
+  viewingId: number | null;
+  sessionActive: boolean;
+  loading: boolean;
+  error: string;
+}>();
+
+const emit = defineEmits<{
+  open: [run: RunInfo];
+  rename: [run: RunInfo];
+  remove: [run: RunInfo];
+  showAll: [];
+}>();
+
+/** 侧栏尽量短：未命名（还没结束）的组只显示占位文字，完整时间放到提示里。 */
+function shortName(run: RunInfo): string {
+  return run.name || '未命名结果';
+}
+</script>
+
+<template>
+  <div class="side-runs">
+    <div class="side-heading">
+      <span>保存结果列表</span>
+      <span class="group-count">{{ props.runs.length }}</span>
+    </div>
+
+    <p v-if="props.error" class="side-error" role="alert" :title="props.error">{{ props.error }}</p>
+
+    <ul v-if="props.runs.length" class="run-list">
+      <li v-for="run in props.runs" :key="run.id" class="run-item"
+        :class="{ current: run.id === props.currentId, viewing: run.id === props.viewingId }">
+        <button type="button" class="run-open"
+          :title="formatStamp(run.startedAt) + ' · ' + run.sampleCount + ' 条样本'" @click="emit('open', run)">
+          <span class="run-name">{{ shortName(run) }}</span>
+          <small>{{ run.sampleCount }} 条<template v-if="run.endedAt === null"> · 进行中</template></small>
+        </button>
+        <span class="run-actions">
+          <button type="button" class="row-action" title="重命名" :aria-label="'重命名 ' + shortName(run)"
+            @click="emit('rename', run)">✎</button>
+          <button type="button" class="row-action remove" title="删除" :aria-label="'删除 ' + shortName(run)"
+            :disabled="props.sessionActive" @click="emit('remove', run)">×</button>
+        </span>
+      </li>
+    </ul>
+    <p v-else-if="props.loading" class="side-empty">正在读取…</p>
+    <p v-else class="side-empty">还没有保存的结果。结束监测后会出现在这里。</p>
+
+    <button type="button" class="side-all" @click="emit('showAll')">查看全部结果</button>
+  </div>
+</template>

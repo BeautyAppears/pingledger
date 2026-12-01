@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "关闭即收进托盘：保存配置、隐藏窗口，并支持托盘触发的退出与异常提示",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-destroy",
+    "core:window:allow-hide",
+    "core:window:allow-set-title",
+    "core:window:allow-request-user-attention"
+  ]
+}

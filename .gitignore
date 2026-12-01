@@ -1,0 +1,16 @@
+# 依赖与构建产物
+/node_modules/
+/dist/
+/release/
+/src-tauri/target/
+/src-tauri/gen/
+*.exe
+*.pdb
+
+# 便携数据、SQLite 附属文件与迁移临时文件
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.db.tmp*
