@@ -7,7 +7,9 @@
 
 A portable, local-first ICMP monitor for Windows. Watch a batch of hosts side by side, keep a real SQLite history, and export the current window as an Excel workbook. Single executable, no installer, no telemetry.
 
-> Status: 0.1.0 preview, Windows x64. UI is currently Chinese.
+> Status: 0.1.1 preview, Windows x64. UI is currently Chinese.
+
+![PingLedger UI](docs/screenshot.png)
 
 ## Why another ping tool
 
@@ -94,7 +96,7 @@ GitHub Actions runs the type check, frontend tests and Rust tests on `main`. Pus
 
 1. Keep the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` in sync.
 2. Commit and push.
-3. Tag and push, e.g. `git tag v0.1.0 && git push origin v0.1.0`.
+3. Tag and push, e.g. `git tag v0.1.1 && git push origin v0.1.1`.
 
 The workflow fails when the tag and the three version fields disagree. Assets are `PingLedger-<version>-windows-x64.exe`, its `.sha256`, `LICENSE` and `THIRD-PARTY-NOTICES.md`.
 

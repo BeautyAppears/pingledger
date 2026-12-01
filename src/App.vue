@@ -1164,7 +1164,7 @@ onUnmounted(() => {
   <main :data-theme="theme">
     <aside>
       <div class="side-top">
-        <div class="brand"><span aria-hidden="true">◉</span> PingLedger <small>0.1.0</small></div>
+        <div class="brand"><span aria-hidden="true">◉</span> PingLedger <small>0.1.1</small></div>
         <nav aria-label="目标分组">
           <button class="group-button" :class="{ chosen: scope === 'group' && filter === null }"
             :aria-pressed="scope === 'group' && filter === null" title="切换到全部目标"

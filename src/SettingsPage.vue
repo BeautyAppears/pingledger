@@ -63,7 +63,7 @@ const CLOSE_ACTIONS: { value: CloseAction; label: string; hint: string }[] = [
 
       <section class="panel settings-card">
         <h2>关于</h2>
-        <p class="settings-about"><strong>PingLedger 0.1.0</strong>
+        <p class="settings-about"><strong>PingLedger 0.1.1</strong>
           <span class="hint">便携版 Windows ICMP 监测工具：不限目标数量，按结果组保存样本，可导出 XLSX。单文件运行，无需安装。</span>
         </p>
         <p class="hint">同一数据目录只允许运行一个实例；重复启动会激活已有窗口。许可：MIT。</p>
