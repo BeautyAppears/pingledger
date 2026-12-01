@@ -51,33 +51,27 @@ jobs:
       - name: Build portable executable
         run: pnpm run build:app
 
-      # 资产名带上版本，下载后能直接看出对应哪一版；同时附上许可证与第三方声明。
+      # ZIP 只放 exe 与 LICENSE，结构固定为 pingledger/。
       - name: Package release assets
         shell: pwsh
-        run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $asset = "PingLedger-$version-windows-x64.exe"
-          Copy-Item release/pingledger.exe "release/$asset" -Force
-          $hash = (Get-FileHash "release/$asset" -Algorithm SHA256).Hash.ToLower()
-          Set-Content -Path "release/$asset.sha256" -Value "$hash  $asset" -Encoding ascii
-          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md release/ -Force
-          Get-ChildItem release | Select-Object Name, Length
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           name: PingLedger ${{ github.ref_name }}
           body: |
-            便携版 Windows x64 单文件，放到可写目录即可运行，数据保存在 exe 同级的 `data/pingledger.db`。
+            便携版 Windows x64，解压后运行 `pingledger/pingledger.exe`，数据保存在同级的 `data/pingledger.db`。
 
-            - 下载 `PingLedger-<版本>-windows-x64.exe`，同目录的 `.sha256` 可用于校验完整性
-            - 需要 Microsoft Edge WebView2 Runtime（Windows 11 自带）
+            - 下载 `pingledger-v<版本>.zip`，解压到可写目录，得到 `pingledger/pingledger.exe` 和 `pingledger/LICENSE`
+            - ZIP 不含 `data/`，首次运行自动创建；升级时覆盖 exe，保留 `pingledger/data/`
+            - 从 0.1.1 的 `pingledger.exe` + `data/` 同级布局升级：先退出应用，把旧 `data/` 移到 `pingledger/`，再用新 ZIP 覆盖
+            - `.sha256` 可用于校验 ZIP；需要 Microsoft Edge WebView2 Runtime（Windows 11 自带）
             - exe 未做代码签名，首次运行可能出现 SmartScreen 提示，请核对 SHA256 后自行决定
-            - 许可证见 `LICENSE`，第三方组件见 `THIRD-PARTY-NOTICES.md`
+            - 许可证见 ZIP 内 `LICENSE`，第三方组件见 `THIRD-PARTY-NOTICES.md`
           files: |
-            release/PingLedger-*-windows-x64.exe
-            release/PingLedger-*-windows-x64.exe.sha256
-            release/LICENSE
-            release/THIRD-PARTY-NOTICES.md
+            release/pingledger-v*.zip
+            release/pingledger-v*.zip.sha256
+            THIRD-PARTY-NOTICES.md
           fail_on_unmatched_files: true
           generate_release_notes: true

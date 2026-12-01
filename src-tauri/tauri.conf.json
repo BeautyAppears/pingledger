@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "PingLedger",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "identifier": "org.pingledger.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",

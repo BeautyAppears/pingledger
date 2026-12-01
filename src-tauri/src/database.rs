@@ -1,9 +1,10 @@
 use crate::{CommandError, ProbeStatus, Sample};
-use rusqlite::{params, Connection, DatabaseName, OptionalExtension, TransactionBehavior};
+use rusqlite::{backup::Backup, params, Connection, DatabaseName, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, HashMap},
     error::Error,
+    io,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -531,6 +532,52 @@ fn database_error(path: &Path, error: impl std::fmt::Display) -> CommandError {
     )
 }
 
+/// 在 schema 升级前把当前库复制为 `pingledger.db.bak-v<旧版本>`。
+///
+/// 全新库、已是当前版本的库和未来版本的库都不需要备份；同名备份已存在时保留第一次的备份。
+/// 使用 SQLite 备份接口而不是直接拷文件，确保 WAL 中尚未 checkpoint 的数据也进入备份。
+fn backup_before_migration(connection: &Connection, path: &Path) -> DatabaseResult<()> {
+    let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version >= SCHEMA_VERSION {
+        return Ok(());
+    }
+    let has_tables: bool = connection.query_row(
+        "SELECT EXISTS(
+            SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*'
+        )",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_tables {
+        return Ok(());
+    }
+
+    let backup = path.with_extension(format!("db.bak-v{version}"));
+    if backup.exists() {
+        return Ok(());
+    }
+    let file_name = backup
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "备份路径无效"))?
+        .to_string_lossy()
+        .into_owned();
+    let temporary = backup.with_file_name(format!("{file_name}.tmp"));
+    let _ = std::fs::remove_file(&temporary);
+
+    let result = (|| -> DatabaseResult<()> {
+        let mut destination = Connection::open(&temporary)?;
+        let backup = Backup::new(connection, &mut destination)?;
+        backup.run_to_completion(256, Duration::from_millis(5), None)?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    std::fs::rename(&temporary, &backup)?;
+    Ok(())
+}
+
 fn open_connection(path: &Path) -> DatabaseResult<Connection> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -540,6 +587,7 @@ fn open_connection(path: &Path) -> DatabaseResult<Connection> {
     if connection.is_readonly(DatabaseName::Main)? {
         return Err("数据库为只读".into());
     }
+    backup_before_migration(&connection, path)?;
     migrate(&mut connection)?;
     // 默认 auto_vacuum = NONE 时，删除结果后空闲页永远不会还给系统。
     // 切到 INCREMENTAL（pragma 值 2）需要一次 VACUUM；之后由各删除操作按需回收。
@@ -575,7 +623,11 @@ fn migrate(connection: &mut Connection) -> DatabaseResult<()> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let current: i32 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if current > SCHEMA_VERSION {
-        return Err(format!("不支持的数据库版本 {current}").into());
+        return Err(format!(
+            "不支持的数据库版本 {current}（schema {current}，当前应用最高支持 {SCHEMA_VERSION}）。\
+             该数据由更新版本的 PingLedger 创建，请使用新版应用打开；如需回退，请先备份 data 目录。"
+        )
+        .into());
     }
     let mut version = current;
     if version == 0 {
@@ -879,6 +931,108 @@ mod tests {
     }
 
     #[test]
+    fn backs_up_before_upgrading_a_previous_schema() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("data").join("pingledger.db");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE settings(id INTEGER PRIMARY KEY, value TEXT);
+                     CREATE TABLE samples(host TEXT, ts INTEGER, ms REAL, status TEXT);
+                     INSERT INTO settings VALUES(1, 'kept');
+                     INSERT INTO samples VALUES('host-id', 100, 1.0, 'reply');
+                     PRAGMA user_version = 1;",
+                )
+                .unwrap();
+        }
+
+        let database = Database::open(path.clone()).unwrap();
+        let backup_path = path.with_extension("db.bak-v1");
+        assert!(backup_path.exists());
+
+        {
+            let backup = Connection::open(&backup_path).unwrap();
+            assert_eq!(
+                backup
+                    .pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
+                    .unwrap(),
+                1
+            );
+            assert_eq!(
+                backup
+                    .query_row("SELECT value FROM settings WHERE id = 1", [], |row| row
+                        .get::<_, String>(0))
+                    .unwrap(),
+                "kept"
+            );
+            assert_eq!(
+                backup
+                    .query_row("SELECT COUNT(*) FROM samples", [], |row| row.get::<_, i64>(0))
+                    .unwrap(),
+                1
+            );
+        }
+
+        let connection = database.connection.lock().unwrap();
+        assert_eq!(
+            connection
+                .pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
+                .unwrap(),
+            SCHEMA_VERSION
+        );
+        assert_eq!(
+            connection
+                .query_row("SELECT value FROM settings WHERE id = 1", [], |row| row
+                    .get::<_, String>(0))
+                .unwrap(),
+            "kept"
+        );
+        assert_eq!(
+            connection
+                .query_row("SELECT COUNT(*) FROM samples WHERE run IS NULL", [], |row| row
+                    .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        assert!(connection.prepare("SELECT id FROM runs LIMIT 0").is_ok());
+    }
+
+    #[test]
+    fn skips_backup_for_new_and_current_databases() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("pingledger.db");
+
+        drop(Database::open(path.clone()).unwrap());
+        assert!(!path.with_extension("db.bak-v0").exists());
+
+        drop(Database::open(path.clone()).unwrap());
+        assert!(!path.with_extension("db.bak-v2").exists());
+    }
+
+    #[test]
+    fn keeps_an_existing_backup_file() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("pingledger.db");
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE settings(id INTEGER PRIMARY KEY, value TEXT);
+                     CREATE TABLE samples(host TEXT, ts INTEGER, ms REAL, status TEXT);
+                     PRAGMA user_version = 1;",
+                )
+                .unwrap();
+        }
+        let backup_path = path.with_extension("db.bak-v1");
+        std::fs::write(&backup_path, b"marker").unwrap();
+
+        drop(Database::open(path.clone()).unwrap());
+        assert_eq!(std::fs::read_to_string(&backup_path).unwrap(), "marker");
+    }
+
+    #[test]
     fn deletes_samples_of_one_host_only() {
         let connection = Connection::open_in_memory().unwrap();
         connection
@@ -1015,7 +1169,9 @@ mod tests {
         assert!(migrate(&mut db).is_err());
         assert!(db.prepare("SELECT status FROM samples").is_err());
         db.pragma_update(None, "user_version", 3).unwrap();
-        assert!(migrate(&mut db).unwrap_err().to_string().contains("版本 3"));
+        let message = migrate(&mut db).unwrap_err().to_string();
+        assert!(message.contains("版本 3"));
+        assert!(message.contains("请使用新版应用"));
         assert_eq!(
             db.pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
                 .unwrap(),

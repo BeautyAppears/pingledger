@@ -7,7 +7,7 @@
 
 A portable, local-first ICMP monitor for Windows. Watch a batch of hosts side by side, keep a real SQLite history, and export the current window as an Excel workbook. Single executable, no installer, no telemetry.
 
-> Status: 0.1.1 preview, Windows x64. UI is currently Chinese.
+> Status: 0.1.2 preview, Windows x64. UI is currently Chinese.
 
 ![PingLedger UI](docs/screenshot.png)
 
@@ -34,8 +34,8 @@ Most small ping utilities show a live table but forget it when you close them. P
 
 ## Quick start
 
-1. Download `PingLedger-<version>-windows-x64.exe` from [Releases](https://github.com/BeautyAppears/pingledger/releases/latest) and put it in a writable folder (Desktop, `D:\Tools\PingLedger`, …). Do not put it in `Program Files`. Each release ships a `.sha256` file you can check with `certutil -hashfile <exe> SHA256`. The exe is unsigned, so SmartScreen may warn on first run.
-2. Run it. Paste one target per line, e.g. `8.8.8.8 Google DNS`, pick a group, click **添加目标** (Add targets).
+1. Download `pingledger-v<version>.zip` from [Releases](https://github.com/BeautyAppears/pingledger/releases/latest) and extract it into a writable parent folder (Desktop, `D:\Tools`, …). You get `pingledger\pingledger.exe`; do not put it under `Program Files`. The ZIP contains only the exe and `LICENSE`; `data/` is created on first run. Each release ships a `.sha256` for the ZIP (`certutil -hashfile <zip> SHA256`). The exe is unsigned, so SmartScreen may warn on first run.
+2. Run `pingledger\pingledger.exe`. Paste one target per line, e.g. `8.8.8.8 Google DNS`, pick a group, click **添加目标** (Add targets).
 3. Set interval, timeout, **每目标包数** (packets per target, 0 = continuous) and whether to **保存结果** (save results), then click **开始监测** (Start monitoring). Each start creates a new unnamed result group. Monitoring runs in Rust, so it keeps sampling while the window is minimized or hidden. The top tabs switch between **监测** (monitor), **保存结果列表** (saved results) and **设置** (settings); the close-button behavior lives on the settings page. Clicking a sidebar group (**全部目标** or any saved group) only switches the monitoring scope; press **开始监测** to probe the enabled targets in that scope.
 4. While monitoring the buttons are **暂停监测** (pause) and **结束监测** (end). Pausing lets in-flight probes finish and keeps their samples; **继续监测** (resume) appends new samples to the same group.
 5. **结束监测** names and saves the group with its end time (`YYYY-MM-DD HH:mm:ss`); a group with no samples is discarded. A name given while paused is kept when the group ends.
@@ -45,9 +45,16 @@ Most small ping utilities show a live table but forget it when you close them. P
 9. The two icons to the right of the **样本** (samples) header batch-reset samples or batch-delete targets for every checked (enabled) row, regardless of search and group filters. With nothing checked they ask you to select targets first.
 10. Theme, close-button behavior, targets, results and the storage location are on the **设置** page. The interval, timeout, packet count, save switch and those options are stored and restored on the next launch.
 
+### Upgrading
+
+Quit PingLedger, extract the new ZIP into the same parent folder and overwrite `pingledger\pingledger.exe`; keep `pingledger\data\`. Do not delete or replace the whole `pingledger` folder. If you move it elsewhere, back up `data` first.
+
+From 0.1.1 the executable and `data/` were side by side. Create a `pingledger` folder, move the old `data` into it, then extract the 0.1.2 ZIP over it. See [data compatibility](docs/compatibility.md).
+
 ## Data and portability
 
-- Database: `data/pingledger.db` next to the executable, WAL mode. Back up by moving the whole `data` folder while the app is closed. It uses `auto_vacuum = INCREMENTAL`: pages freed by deleting results or targets are reclaimed immediately, and an older database is converted (one VACUUM) on first start.
+- Database: `data/pingledger.db` next to the executable (`pingledger\data\pingledger.db` for a release ZIP), WAL mode. Back up by moving the whole `data` folder while the app is closed. Before a schema upgrade the app writes `pingledger.db.bak-vN` through SQLite's backup API, including uncheckpointed WAL data; keep or delete it after verifying. It uses `auto_vacuum = INCREMENTAL`: pages freed by deleting results or targets are reclaimed immediately, and an older database is converted (one VACUUM) on first start.
+- Compatibility rules for the database, config JSON, XLSX and clipboard JSON are in [docs/compatibility.md](docs/compatibility.md).
 - Ordinary samples are kept for 7 days and pruned hourly; samples of finished result groups are kept until the group is deleted from **保存结果列表**. The live table loads at most 10,000 samples per target.
 - Deleting a target removes its samples from every result group as well.
 - Only one instance per data directory; launching again brings the existing window to the front.
@@ -74,9 +81,10 @@ git clone https://github.com/BeautyAppears/pingledger.git
 cd pingledger
 pnpm install --frozen-lockfile
 npm run build:app
+npm run package:zip
 ```
 
-The build produces `src-tauri/target/release/pingledger.exe` and copies it to `release/pingledger.exe`.
+The build produces `src-tauri/target/release/pingledger.exe` and copies it to `release/pingledger.exe`. `npm run package:zip` then creates `release/pingledger-v<version>.zip` containing `pingledger/pingledger.exe` and `pingledger/LICENSE`, matching the CI release.
 
 ```powershell
 npm run dev          # frontend only, no probing (browser preview)
@@ -92,13 +100,13 @@ Debug builds load `devUrl` (`http://localhost:1420`); `npm run dev:tauri` starts
 
 ## Releases
 
-GitHub Actions runs the type check, frontend tests and Rust tests on `main`. Pushing a `v*` tag builds the portable exe on Windows, writes a SHA256 and creates a GitHub Release.
+GitHub Actions runs the type check, frontend tests and Rust tests on `main`. Pushing a `v*` tag builds the portable exe on Windows, packages the ZIP, writes a SHA256 and creates a GitHub Release.
 
 1. Keep the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` in sync.
 2. Commit and push.
-3. Tag and push, e.g. `git tag v0.1.1 && git push origin v0.1.1`.
+3. Tag and push, e.g. `git tag v0.1.2 && git push origin v0.1.2`.
 
-The workflow fails when the tag and the three version fields disagree. Assets are `PingLedger-<version>-windows-x64.exe`, its `.sha256`, `LICENSE` and `THIRD-PARTY-NOTICES.md`.
+The workflow fails when the tag and the three version fields disagree. Assets are `pingledger-v<version>.zip`, its `.sha256`, and `THIRD-PARTY-NOTICES.md`; `LICENSE` is inside the ZIP.
 
 ## Limitations
 

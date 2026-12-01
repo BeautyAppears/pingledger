@@ -64,8 +64,16 @@ if (!existsSync(built)) {
 const outputDirectory = join(root, 'release');
 mkdirSync(outputDirectory, { recursive: true });
 const target = join(outputDirectory, binaryName);
-copyFileSync(built, target);
+try {
+  copyFileSync(built, target);
+} catch (error) {
+  if (error.code === 'EBUSY' || error.code === 'EPERM' || error.code === 'EACCES') {
+    console.error('[build:app] release/pingledger.exe 正在被占用，无法覆盖。请先从托盘退出 PingLedger 后重试。');
+    process.exit(1);
+  }
+  throw error;
+}
 
 const megabytes = (statSync(target).size / 1024 / 1024).toFixed(1);
-console.log(`[build:app] 2/2 完成：${target}（${megabytes} MB）`);
-console.log('[build:app] 单个 exe 即可分发；首次运行会在 exe 同级创建 data/pingledger.db。');
+console.log('[build:app] 2/2 完成：' + target + '（' + megabytes + ' MB）');
+console.log('[build:app] 单个 exe 可直接运行；发布 ZIP 用 npm run package:zip 生成。首次运行会在 exe 同级创建 data/pingledger.db。');

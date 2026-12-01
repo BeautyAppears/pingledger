@@ -1,4 +1,4 @@
-# PingLedger 0.1.1 — Windows 便携版
+# PingLedger 0.1.2 — Windows 便携版
 
 [English](README.en.md)
 
@@ -7,21 +7,28 @@
 
 轻量、本地优先的 Windows 批量 ICMP 监测工具，用于对照同一时段多个目标的延迟、丢包率和稳定性。紧凑表格支持分组、检索、排序、行内备注和实时趋势，配置、历史及导出均在本地处理。
 
-> 状态：0.1.1 预览，仅 Windows x64，界面为中文。
+> 状态：0.1.2 预览，仅 Windows x64，界面为中文。
 
 ![PingLedger 界面](docs/screenshot.png)
 
 ## 下载
 
-从 [Releases](https://github.com/BeautyAppears/pingledger/releases/latest) 下载最新的 `PingLedger-<版本>-windows-x64.exe`，放到可写目录（桌面、`D:\Tools\PingLedger` 等）直接运行，不要放进 `Program Files`。单个 exe 无需安装，数据保存在同级 `data/pingledger.db`。
+从 [Releases](https://github.com/BeautyAppears/pingledger/releases/latest) 下载最新的 `pingledger-v<版本>.zip`，解压到可写父目录（桌面、`D:\Tools` 等），得到 `pingledger\pingledger.exe` 后直接运行。不要放进 `Program Files`。ZIP 只包含 exe 和 `LICENSE`，不包含 `data`；首次运行会在 exe 同级创建 `data\pingledger.db`。
 
-Release 同时提供同名 `.sha256`、[LICENSE](LICENSE) 和 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。下载后可校验：
+Release 同时提供 ZIP 的 `.sha256` 和 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。下载后可校验并解压：
 
 ```powershell
-certutil -hashfile .\PingLedger-0.1.1-windows-x64.exe SHA256
+certutil -hashfile .\pingledger-v0.1.2.zip SHA256
+Expand-Archive .\pingledger-v0.1.2.zip -DestinationPath D:\Tools
 ```
 
 运行需要 Microsoft Edge WebView2 Runtime（Windows 11 自带）。exe 未做代码签名，首次运行可能被 SmartScreen 拦截，请核对 SHA256 后自行决定是否放行。
+
+### 升级
+
+先退出 PingLedger，把新 ZIP 解压到同一父目录并覆盖 `pingledger\pingledger.exe`，保留 `pingledger\data\`。不要直接删除或替换整个 `pingledger` 文件夹；如果确实要换目录，先备份 `data`。
+
+从 0.1.1 升级是一次性调整：0.1.1 的 `pingledger.exe` 和 `data` 在同一层。退出应用后创建 `pingledger` 文件夹，把旧的 `data` 移进去，再用 0.1.2 ZIP 覆盖 exe。完整规则见 [数据兼容策略](docs/compatibility.md)。
 
 ## 从源码构建
 
@@ -32,19 +39,20 @@ git clone https://github.com/BeautyAppears/pingledger.git
 cd pingledger
 pnpm install --frozen-lockfile
 npm run build:app
+npm run package:zip
 ```
 
-打包脚本先用 Tauri 构建，再将 `src-tauri/target/release/pingledger.exe` 复制到 `release/pingledger.exe`。分发时可直接复制这个 exe。构建目录中的 `.pdb` 保存 Windows 调试符号。
+打包脚本先用 Tauri 构建，再将 `src-tauri/target/release/pingledger.exe` 复制到 `release/pingledger.exe`。`npm run package:zip` 再生成 `release/pingledger-v<版本>.zip`，结构为 `pingledger/pingledger.exe` 和 `pingledger/LICENSE`，与 CI 发布产物一致。构建目录中的 `.pdb` 保存 Windows 调试符号。
 
 ## 发布新版本
 
-CI 在 `main` 分支上执行类型检查、前端测试和 Rust 测试；推送 `v*` 标签时，Release 工作流在 Windows 上构建便携版 exe，生成 SHA256 并创建 GitHub Release。
+CI 在 `main` 分支上执行类型检查、前端测试和 Rust 测试；推送 `v*` 标签时，Release 工作流在 Windows 上构建便携版 exe，打包成 ZIP、生成 SHA256 并创建 GitHub Release。
 
 1. 同步 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 三处版本号；
 2. 提交并推送；
-3. 打标签并推送，例如 `git tag v0.1.1 && git push origin v0.1.1`。
+3. 打标签并推送，例如 `git tag v0.1.2 && git push origin v0.1.2`。
 
-工作流会校验标签与三处版本号一致，不一致直接失败。Release 资产包括 `PingLedger-<版本>-windows-x64.exe`、对应的 `.sha256`、`LICENSE` 和 `THIRD-PARTY-NOTICES.md`。
+工作流会校验标签与三处版本号一致，不一致直接失败。Release 资产包括 `pingledger-v<版本>.zip`、对应的 `.sha256` 和 `THIRD-PARTY-NOTICES.md`；`LICENSE` 在 ZIP 内。
 
 ## 使用
 
@@ -71,7 +79,9 @@ CI 在 `main` 分支上执行类型检查、前端测试和 Rust 测试；推送
 
 ## 数据存放与迁移
 
-- 数据库在 exe 同级的 `data/pingledger.db`。从 `release/pingledger.exe` 启动时，数据库位于 `release/data/pingledger.db`。首次启动会创建数据目录，请把 exe 放在普通用户可写的位置。数据库无法迁移或打开时，窗口会显示错误。
+- 数据库在 exe 同级的 `data/pingledger.db`。从发布 ZIP 解压后运行 `pingledger/pingledger.exe` 时，数据库位于 `pingledger/data/pingledger.db`；本地 `release/pingledger.exe` 对应 `release/data/pingledger.db`。首次启动会创建数据目录，请把程序放在普通用户可写的位置。数据库无法迁移或打开时，窗口会显示错误。
+- schema 升级前会自动生成 `pingledger.db.bak-v<旧版本>`（SQLite 备份接口，包含 WAL 中尚未落盘的数据）；新版首次启动并确认数据无误后可手动删除。跨主版本无法兼容时，应用会提示使用新版并保留原库，不会静默重置。
+- 数据库、配置 JSON、XLSX 与剪贴板 JSON 的兼容规则见 [数据兼容策略](docs/compatibility.md)。
 - 默认开发构建的 exe 在 `src-tauri/target/debug/`，数据在 `src-tauri/target/debug/data/`。数据路径取决于运行的 exe 所在目录。
 - **从旧名字 PingLab 升级**：同目录若还有 `data/pinglab.db`，启动时会通过 SQLite 在线备份复制为 `pingledger.db`，原文件保留，确认无误后可自行删除。
 - 如果便携目录里还没有数据库，且改名前的 `%APPDATA%\org.pinglab.desktop\pinglab.db` 存在，启动时同样会复制过来（当前应用标识符是 `org.pingledger.desktop`）。
