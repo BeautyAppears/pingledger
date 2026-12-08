@@ -1291,7 +1291,7 @@ onUnmounted(() => {
           <AppIcon name="pulse" :size="20" class="brand-mark" />
           <div class="brand-text">
             <span class="brand-name">PingLedger</span>
-            <small>0.1.2</small>
+            <small>0.1.3</small>
           </div>
         </div>
         <nav aria-label="目标分组">

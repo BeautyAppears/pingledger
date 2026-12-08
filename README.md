@@ -1,4 +1,4 @@
-# PingLedger 0.1.2 — Windows 便携版
+# PingLedger 0.1.3 — Windows 便携版
 
 [English](README.en.md)
 
@@ -7,7 +7,7 @@
 
 轻量、本地优先的 Windows 批量 ICMP 监测工具，用于对照同一时段多个目标的延迟、丢包率和稳定性。紧凑表格支持分组、检索、排序、行内备注和实时趋势，配置、历史及导出均在本地处理。
 
-> 状态：0.1.2 预览，仅 Windows x64，界面为中文。
+> 状态：0.1.3 预览，仅 Windows x64，界面为中文。
 
 ![PingLedger 界面](docs/screenshot.png)
 
@@ -18,8 +18,8 @@
 Release 同时提供 ZIP 的 `.sha256` 和 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。下载后可校验并解压：
 
 ```powershell
-certutil -hashfile .\pingledger-v0.1.2.zip SHA256
-Expand-Archive .\pingledger-v0.1.2.zip -DestinationPath D:\Tools
+certutil -hashfile .\pingledger-v0.1.3.zip SHA256
+Expand-Archive .\pingledger-v0.1.3.zip -DestinationPath D:\Tools
 ```
 
 运行需要 Microsoft Edge WebView2 Runtime（Windows 11 自带）。exe 未做代码签名，首次运行可能被 SmartScreen 拦截，请核对 SHA256 后自行决定是否放行。
@@ -50,7 +50,7 @@ CI 在 `main` 分支上执行类型检查、前端测试和 Rust 测试；推送
 
 1. 同步 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 三处版本号；
 2. 提交并推送；
-3. 打标签并推送，例如 `git tag v0.1.2 && git push origin v0.1.2`。
+3. 打标签并推送，例如 `git tag v0.1.3 && git push origin v0.1.3`。
 
 工作流会校验标签与三处版本号一致，不一致直接失败。Release 资产包括 `pingledger-v<版本>.zip`、对应的 `.sha256` 和 `THIRD-PARTY-NOTICES.md`；`LICENSE` 在 ZIP 内。
 
