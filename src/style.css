@@ -1049,6 +1049,36 @@ tbody tr:hover td {
   gap: 8px;
 }
 
+/* 首次关闭窗口询问弹窗 */
+.close-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.close-modal-desc {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.close-remember {
+  margin-top: 4px;
+}
+
+.close-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.close-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .notice {
   margin: 0 0 8px;
   font-size: 12px;

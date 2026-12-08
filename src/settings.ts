@@ -16,6 +16,8 @@ export interface Settings {
   hosts: Host[];
   theme: Theme;
   closeAction: CloseAction;
+  /** 用户是否已确认过关闭窗口时的默认行为；未确认时首次点击关闭会弹窗询问。 */
+  closeActionConfirmed: boolean;
   packets: number;
   saveResults: boolean;
   interval: number;
@@ -68,6 +70,7 @@ export function readSettings(raw: string | null): Settings {
     hosts,
     theme: data.theme === 'dark' || data.theme === 'light' ? data.theme : 'system',
     closeAction: data.closeAction === 'quit' ? 'quit' : 'tray',
+    closeActionConfirmed: data.closeActionConfirmed === true,
     packets: validPackets(data.packets) ? data.packets : 0,
     saveResults: data.saveResults !== false,
     interval: validInterval(data.interval) ? data.interval : DEFAULT_INTERVAL,

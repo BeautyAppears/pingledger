@@ -1,15 +1,31 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { NRadio, NRadioGroup } from 'naive-ui';
 import AppIcon, { type IconName } from './AppIcon.vue';
 import type { CloseAction, Theme } from './settings';
 
 const theme = defineModel<Theme>('theme', { required: true });
 const closeAction = defineModel<CloseAction>('closeAction', { required: true });
+const closeActionConfirmed = defineModel<boolean>('closeActionConfirmed', { required: true });
 
 const props = defineProps<{
   hosts: number;
   runs: number;
 }>();
+
+type CloseMode = 'ask' | CloseAction;
+
+const closeMode = computed<CloseMode>({
+  get: () => (closeActionConfirmed.value ? closeAction.value : 'ask'),
+  set: (value) => {
+    if (value === 'ask') {
+      closeActionConfirmed.value = false;
+    } else {
+      closeAction.value = value;
+      closeActionConfirmed.value = true;
+    }
+  },
+});
 
 const THEMES: { value: Theme; label: string; hint: string; icon: IconName }[] = [
   { value: 'system', label: '跟随系统', hint: '随 Windows 的深浅色设置自动切换', icon: 'monitor' },
@@ -17,7 +33,8 @@ const THEMES: { value: Theme; label: string; hint: string; icon: IconName }[] = 
   { value: 'dark', label: '深色', hint: '始终使用深色界面', icon: 'moon' },
 ];
 
-const CLOSE_ACTIONS: { value: CloseAction; label: string; hint: string }[] = [
+const CLOSE_MODES: { value: CloseMode; label: string; hint: string }[] = [
+  { value: 'ask', label: '关闭时询问', hint: '点击关闭按钮时弹窗询问收进托盘或直接退出' },
   { value: 'tray', label: '收进系统托盘', hint: '继续在后台探测，点托盘图标可重新打开窗口' },
   { value: 'quit', label: '直接退出', hint: '关闭窗口时停止探测并退出程序' },
 ];
@@ -65,14 +82,14 @@ const CLOSE_ACTIONS: { value: CloseAction; label: string; hint: string }[] = [
           <AppIcon name="power" :size="15" />
           <span>关闭窗口</span>
         </h2>
-        <NRadioGroup v-model:value="closeAction" name="close-action" class="choices-group">
+        <NRadioGroup v-model:value="closeMode" name="close-action" class="choices-group">
           <div class="choices">
             <div
-              v-for="item in CLOSE_ACTIONS"
+              v-for="item in CLOSE_MODES"
               :key="item.value"
               class="choice"
-              :class="{ active: closeAction === item.value }"
-              @click="closeAction = item.value"
+              :class="{ active: closeMode === item.value }"
+              @click="closeMode = item.value"
             >
               <NRadio :value="item.value" />
               <div class="choice-body">

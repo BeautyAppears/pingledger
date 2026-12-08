@@ -9,6 +9,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window';
 import AppIcon from './AppIcon.vue';
 import BatchAddModal from './BatchAddModal.vue';
+import ClosePromptModal from './ClosePromptModal.vue';
 import { MonitorClient } from './monitor';
 import ResultsList from './ResultsList.vue';
 import ResultsPage from './ResultsPage.vue';
@@ -60,6 +61,8 @@ const query = ref('');
 const filter = ref<string | null>(null);
 const theme = themeMode;
 const closeAction = ref<CloseAction>('tray');
+const closeActionConfirmed = ref(false);
+const closePromptOpen = ref(false);
 const interval = ref<number | null>(DEFAULT_INTERVAL);
 const timeout = ref<number | null>(DEFAULT_TIMEOUT);
 const packets = ref<number | null>(0);
@@ -776,6 +779,7 @@ function settingsValue(): string {
     hosts: hosts.value,
     theme: theme.value,
     closeAction: closeAction.value,
+    closeActionConfirmed: closeActionConfirmed.value,
     packets: lastPackets,
     saveResults: saveResults.value,
     interval: lastInterval,
@@ -800,15 +804,24 @@ function persistSettings(value: string): void {
   });
 }
 
-/** 关窗前把还在防抖等待里的最后一次编辑立刻排队保存。 */
+/** 关窗或启动前把未落盘的改动（含防抖等待中与同步写入）立刻排队保存。 */
 function flushSettings(): void {
-  if (saveTimer === undefined) return;
-  clearTimeout(saveTimer);
-  saveTimer = undefined;
-  persistSettings(lastQueuedSettings);
+  if (!ready.value) return;
+  if (validInterval(interval.value)) lastInterval = interval.value;
+  if (validTimeout(timeout.value)) lastTimeout = timeout.value;
+  if (validPackets(packets.value)) lastPackets = packets.value;
+  const hadTimer = saveTimer !== undefined;
+  if (hadTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+  }
+  const value = settingsValue();
+  if (!hadTimer && value === lastQueuedSettings && !saveError.value) return;
+  lastQueuedSettings = value;
+  persistSettings(value);
 }
 
-watch([hosts, theme, closeAction, packets, saveResults, interval, timeout, trendBucket], () => {
+watch([hosts, theme, closeAction, closeActionConfirmed, packets, saveResults, interval, timeout, trendBucket], () => {
   if (!ready.value) return;
   if (validInterval(interval.value)) lastInterval = interval.value;
   if (validTimeout(timeout.value)) lastTimeout = timeout.value;
@@ -1163,6 +1176,37 @@ async function quitApplication(): Promise<void> {
   }
 }
 
+/** 收进系统托盘：先把未落盘配置保存，再隐藏窗口继续后台探测。 */
+async function hideToTray(): Promise<void> {
+  if (!native || closing.value) return;
+  try {
+    flushSettings();
+    if (pendingSaves.value) {
+      await savePending;
+    }
+    // 保存失败也不能把窗口卡住：配置还在内存里，退出前仍会再尝试保存。
+    if (saveError.value) {
+      showToast(saveError.value, 'error');
+    }
+    await getCurrentWindow().hide();
+  } catch (error) {
+    showToast('收进托盘失败：' + errorMessage(error), 'error');
+  }
+}
+
+/** 首次点击关闭弹窗里的选择回调。 */
+function onClosePromptChoose(action: CloseAction, remember: boolean): void {
+  if (remember) {
+    closeAction.value = action;
+    closeActionConfirmed.value = true;
+  }
+  if (action === 'quit') {
+    void quitApplication();
+  } else {
+    void hideToTray();
+  }
+}
+
 onMounted(async () => {
   try {
     const raw = native ? await invoke<string>('load_config') : localStorage.getItem('pingledger');
@@ -1170,6 +1214,7 @@ onMounted(async () => {
     hosts.value = settings.hosts;
     theme.value = settings.theme;
     closeAction.value = settings.closeAction;
+    closeActionConfirmed.value = settings.closeActionConfirmed;
     packets.value = lastPackets = settings.packets;
     saveResults.value = settings.saveResults;
     interval.value = lastInterval = settings.interval;
@@ -1199,25 +1244,17 @@ onMounted(async () => {
       const window = getCurrentWindow();
       closeListener = await window.onCloseRequested(async (event) => {
         event.preventDefault();
-        if (closing.value) return;
-        // 关闭行为由「关闭窗口」设置决定：默认收进托盘继续监测，也可以直接退出。
+        if (closing.value || closePromptOpen.value) return;
+        // 首次点击关闭（或在设置页设为「关闭时询问」）时，由用户决定收进托盘还是直接退出。
+        if (!closeActionConfirmed.value) {
+          closePromptOpen.value = true;
+          return;
+        }
         if (closeAction.value === 'quit') {
           void quitApplication();
           return;
         }
-        try {
-          flushSettings();
-          if (pendingSaves.value) {
-            await savePending;
-          }
-          // 保存失败也不能把窗口卡住：配置还在内存里，退出前仍会再尝试保存。
-          if (saveError.value) {
-            showToast(saveError.value, 'error');
-          }
-          await window.hide();
-        } catch (error) {
-          showToast('收进托盘失败：' + errorMessage(error), 'error');
-        }
+        await hideToTray();
       });
     }
     ready.value = true;
@@ -1965,6 +2002,7 @@ onUnmounted(() => {
         v-if="page === 'settings'"
         v-model:theme="theme"
         v-model:close-action="closeAction"
+        v-model:close-action-confirmed="closeActionConfirmed"
         :hosts="hosts.length"
         :runs="runs.length"
       />
@@ -1978,6 +2016,11 @@ onUnmounted(() => {
       :disabled="!ready || closing || !!viewingRun"
       :feedback="batchFeedback"
       @submit="batchAdd"
+    />
+
+    <ClosePromptModal
+      v-model:show="closePromptOpen"
+      @choose="onClosePromptChoose"
     />
 
     <TrendDialog

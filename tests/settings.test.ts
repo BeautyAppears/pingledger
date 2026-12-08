@@ -9,7 +9,15 @@ test('fills defaults for packets and save results in older configs', () => {
   assert.equal(settings.packets, 0);
   assert.equal(settings.saveResults, true);
   assert.equal(settings.closeAction, 'tray');
+  assert.equal(settings.closeActionConfirmed, false);
   assert.equal(settings.trendBucket, null);
+});
+
+test('reads closeActionConfirmed strictly as boolean and defaults to false', () => {
+  assert.equal(readSettings('{"hosts":[],"closeAction":"quit","closeActionConfirmed":true}').closeActionConfirmed, true);
+  assert.equal(readSettings('{"hosts":[],"closeAction":"tray","closeActionConfirmed":false}').closeActionConfirmed, false);
+  assert.equal(readSettings('{"hosts":[],"closeActionConfirmed":"yes"}').closeActionConfirmed, false);
+  assert.equal(readSettings(null).closeActionConfirmed, false);
 });
 
 test('keeps a valid trend bucket and drops invalid ones', () => {
