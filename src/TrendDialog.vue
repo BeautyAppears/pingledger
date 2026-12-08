@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { NModal, NSelect, type SelectOption } from 'naive-ui';
 import { formatStamp } from './records';
 import { bucketWidth } from './statistics';
 import type { TrendPoint, WindowSummary } from './statistics';
 
 const props = defineProps<{
+  show: boolean;
   title: string;
   subtitle: string;
   since: number;
@@ -28,8 +30,8 @@ const BOTTOM = 40;
 const INNER_WIDTH = WIDTH - LEFT - RIGHT;
 const INNER_HEIGHT = HEIGHT - TOP - BOTTOM;
 
-const BUCKET_OPTIONS: { label: string; value: number | null }[] = [
-  { label: '自动', value: null },
+const BUCKET_OPTIONS: SelectOption[] = [
+  { label: '自动', value: 'auto' },
   { label: '1 分钟', value: 60_000 },
   { label: '5 分钟', value: 300_000 },
   { label: '10 分钟', value: 600_000 },
@@ -37,12 +39,17 @@ const BUCKET_OPTIONS: { label: string; value: number | null }[] = [
   { label: '1 小时', value: 3_600_000 },
 ];
 
-const span = computed(() => Math.max(1, props.until - props.since));
+const bucketValue = computed<string | number>(() => (props.bucket === null ? 'auto' : props.bucket));
 
-function onBucketChange(event: Event): void {
-  const value = (event.target as HTMLSelectElement).value;
+function onBucketUpdate(value: string | number): void {
   emit('reload', value === 'auto' ? null : Number(value));
 }
+
+function onModalUpdate(visible: boolean): void {
+  if (!visible) emit('close');
+}
+
+const span = computed(() => Math.max(1, props.until - props.since));
 
 const maximum = computed(() => {
   const values = props.points.flatMap((point) => [point.maximum ?? 0, point.average ?? 0]);
@@ -202,75 +209,128 @@ const rows = computed<[string, string][]>(() => {
 </script>
 
 <template>
-  <div class="dialog-backdrop" @click.self="emit('close')">
-    <section class="dialog trend-dialog" role="dialog" aria-modal="true" aria-labelledby="trend-title">
-      <header class="dialog-header">
-        <div>
-          <h2 id="trend-title">{{ props.title }}</h2>
-          <p class="muted">{{ props.subtitle }}</p>
-        </div>
-        <button type="button" class="dialog-close" aria-label="关闭" @click="emit('close')">×</button>
-      </header>
+  <NModal
+    :show="props.show"
+    preset="card"
+    size="small"
+    :bordered="false"
+    :mask-closable="true"
+    :close-on-esc="true"
+    :style="{ width: 'min(800px, 94vw)' }"
+    @update:show="onModalUpdate"
+  >
+    <template #header>
+      <div class="trend-modal-head">
+        <h2>{{ props.title }}</h2>
+        <p class="muted">{{ props.subtitle }}</p>
+      </div>
+    </template>
 
-      <p v-if="props.error" class="notice error" role="alert">{{ props.error }}</p>
-      <template v-else>
-        <div class="trend-bar">
-          <dl v-if="props.summary" class="trend-summary">
-            <div v-for="[label, value] in rows" :key="label">
-              <dt>{{ label }}</dt>
-              <dd>{{ value }}</dd>
-            </div>
-          </dl>
-          <label class="trend-bucket">分桶
-            <select :value="props.bucket === null ? 'auto' : String(props.bucket)" @change="onBucketChange">
-              <option v-for="option in BUCKET_OPTIONS" :key="option.label"
-                :value="option.value === null ? 'auto' : String(option.value)">
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
-        </div>
-
-        <p v-if="!props.points.length && props.loading" class="empty">正在读取整体曲线…</p>
-        <div v-else class="trend-chart-wrap">
-          <svg class="trend-chart" :viewBox="'0 0 ' + WIDTH + ' ' + HEIGHT" role="img"
-            :aria-label="props.title + ' 的整体曲线'" @pointermove="onMove"
-            @pointerleave="hoverIndex = null">
-            <line v-for="tick in ticks" :key="'grid' + tick.x" class="grid"
-              :x1="tick.x" :x2="tick.x" :y1="TOP" :y2="TOP + INNER_HEIGHT" />
-            <line class="axis" :x1="LEFT" :y1="TOP + INNER_HEIGHT" :x2="WIDTH - RIGHT" :y2="TOP + INNER_HEIGHT" />
-            <text class="axis-label" :x="4" :y="TOP + 8">{{ maximum.toFixed(0) }} ms</text>
-            <text class="axis-label" :x="4" :y="TOP + INNER_HEIGHT">0 ms</text>
-
-            <line v-for="(band, index) in bands" :key="'band' + index" class="range"
-              :x1="band.x" :x2="band.x" :y1="band.top" :y2="band.bottom" />
-            <path v-for="(segment, index) in segments" :key="'line' + index" :d="pathOf(segment)" class="trend-line" />
-            <line v-for="(x, index) in losses" :key="'loss' + index" class="loss"
-              :x1="x" :x2="x" :y1="TOP + INNER_HEIGHT - 5" :y2="TOP + INNER_HEIGHT" />
-
-            <line v-if="hoverPoint" class="crosshair" :x1="hoverX" :x2="hoverX"
-              :y1="TOP" :y2="TOP + INNER_HEIGHT" />
-            <circle v-if="hoverPoint && hoverPoint.average !== null" class="dot" :cx="hoverX"
-              :cy="yOf(hoverPoint.average)" r="3" />
-
-            <text v-for="tick in ticks" :key="'tick' + tick.x" class="axis-label"
-              :x="tick.x" :y="HEIGHT - 10" :text-anchor="tick.anchor">{{ formatTick(tick.ts) }}</text>
-          </svg>
-
-          <div class="trend-readout" :class="{ hint: !hoverPoint }">
-            <template v-if="hoverPoint">
-              <strong>{{ formatStamp(hoverPoint.ts) }}</strong>
-              <span v-for="[label, value] in hoverRows" :key="label">
-                {{ label }} <b>{{ value }}</b>
-              </span>
-            </template>
-            <template v-else>把鼠标移到曲线上查看该时间点的数值</template>
+    <p v-if="props.error" class="notice error" role="alert">{{ props.error }}</p>
+    <template v-else>
+      <div class="trend-bar">
+        <dl v-if="props.summary" class="trend-summary">
+          <div v-for="[label, value] in rows" :key="label">
+            <dt>{{ label }}</dt>
+            <dd>{{ value }}</dd>
           </div>
-          <span v-if="props.loading" class="trend-busy" role="status">更新中…</span>
+        </dl>
+        <div class="trend-bucket">
+          <span>分桶</span>
+          <NSelect
+            size="small"
+            :value="bucketValue"
+            :options="BUCKET_OPTIONS"
+            style="width: 108px"
+            @update:value="onBucketUpdate"
+          />
         </div>
+      </div>
 
-        <p class="table-note">曲线按时间桶聚合，每桶画平均值和最小–最大值，横轴是真实时间；底部红线表示该桶有丢包。相邻数据之间空出一个桶宽以上说明那段时间没有样本，曲线会断开。行内小趋势只画最近 60 条样本，所以形状可能不同；原始样本仍逐条保存在数据库中。</p>
-      </template>
-    </section>
-  </div>
+      <p v-if="!props.points.length && props.loading" class="empty">正在读取整体曲线…</p>
+      <div v-else class="trend-chart-wrap">
+        <svg
+          class="trend-chart"
+          :viewBox="'0 0 ' + WIDTH + ' ' + HEIGHT"
+          role="img"
+          :aria-label="props.title + ' 的整体曲线'"
+          @pointermove="onMove"
+          @pointerleave="hoverIndex = null"
+        >
+          <line
+            v-for="tick in ticks"
+            :key="'grid' + tick.x"
+            class="grid"
+            :x1="tick.x"
+            :x2="tick.x"
+            :y1="TOP"
+            :y2="TOP + INNER_HEIGHT"
+          />
+          <line class="axis" :x1="LEFT" :y1="TOP + INNER_HEIGHT" :x2="WIDTH - RIGHT" :y2="TOP + INNER_HEIGHT" />
+          <text class="axis-label" :x="4" :y="TOP + 8">{{ maximum.toFixed(0) }} ms</text>
+          <text class="axis-label" :x="4" :y="TOP + INNER_HEIGHT">0 ms</text>
+
+          <line
+            v-for="(band, index) in bands"
+            :key="'band' + index"
+            class="range"
+            :x1="band.x"
+            :x2="band.x"
+            :y1="band.top"
+            :y2="band.bottom"
+          />
+          <path v-for="(segment, index) in segments" :key="'line' + index" :d="pathOf(segment)" class="trend-line" />
+          <line
+            v-for="(x, index) in losses"
+            :key="'loss' + index"
+            class="loss"
+            :x1="x"
+            :x2="x"
+            :y1="TOP + INNER_HEIGHT - 5"
+            :y2="TOP + INNER_HEIGHT"
+          />
+
+          <line
+            v-if="hoverPoint"
+            class="crosshair"
+            :x1="hoverX"
+            :x2="hoverX"
+            :y1="TOP"
+            :y2="TOP + INNER_HEIGHT"
+          />
+          <circle
+            v-if="hoverPoint && hoverPoint.average !== null"
+            class="dot"
+            :cx="hoverX"
+            :cy="yOf(hoverPoint.average)"
+            r="3"
+          />
+
+          <text
+            v-for="tick in ticks"
+            :key="'tick' + tick.x"
+            class="axis-label"
+            :x="tick.x"
+            :y="HEIGHT - 10"
+            :text-anchor="tick.anchor"
+          >
+            {{ formatTick(tick.ts) }}
+          </text>
+        </svg>
+
+        <div class="trend-readout" :class="{ hint: !hoverPoint }">
+          <template v-if="hoverPoint">
+            <strong>{{ formatStamp(hoverPoint.ts) }}</strong>
+            <span v-for="[label, value] in hoverRows" :key="label">
+              {{ label }} <b>{{ value }}</b>
+            </span>
+          </template>
+          <template v-else>把鼠标移到曲线上查看该时间点的数值</template>
+        </div>
+        <span v-if="props.loading" class="trend-busy" role="status">更新中…</span>
+      </div>
+
+      <p class="table-note">曲线按时间桶聚合，每桶画平均值和最小–最大值，横轴是真实时间；底部红线表示该桶有丢包。相邻数据之间空出一个桶宽以上说明那段时间没有样本，曲线会断开。行内小趋势只画最近 60 条样本，所以形状可能不同；原始样本仍逐条保存在数据库中。</p>
+    </template>
+  </NModal>
 </template>

@@ -20,7 +20,7 @@ Most small ping utilities show a live table but forget it when you close them. P
 - Grouping, search, sorting, inline notes, batch paste (`IP-or-host note` per line).
 - Fixed-count runs: set packets per target (0 = continuous) and monitoring stops automatically once every target has been probed that many times.
 - Result groups: every start creates a group; pause and resume keep appending to it, ending saves it under its end time, and you can rename, reopen, export or delete it later. Saving can be turned off for a memory-only run.
-- Copy a JSON summary of the targets you checked, or export all targets to XLSX (one sheet per host).
+- Copy a JSON summary of the targets you checked (or a single target from its row icon), or export all targets to XLSX (one sheet per host).
 - Portable: one `pingledger.exe`; the database lives in `data/pingledger.db` next to it.
 - Tray-first by default: closing the window hides it and monitoring keeps running; the close button can instead be set to quit on the **设置** (settings) page. Start, pause and quit are also in the tray menu.
 - Alerts: three consecutive failed probes (timeout, unreachable, DNS or execution error) raise a badge, a toast, a window-title change and a taskbar flash.

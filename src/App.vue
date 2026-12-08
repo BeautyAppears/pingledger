@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue';
+import {
+  NButton, NCheckbox, NInput, NInputNumber, NPopconfirm, NPopover, NSelect,
+  NSwitch, NTooltip, useMessage, type SelectOption,
+} from 'naive-ui';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window';
+import AppIcon from './AppIcon.vue';
+import BatchAddModal from './BatchAddModal.vue';
 import { MonitorClient } from './monitor';
 import ResultsList from './ResultsList.vue';
 import ResultsPage from './ResultsPage.vue';
 import SettingsPage from './SettingsPage.vue';
 import TrendDialog from './TrendDialog.vue';
+import { themeMode } from './theme';
 import {
   DEFAULT_GROUP, DEFAULT_INTERVAL, DEFAULT_TIMEOUT, MAX_INTERVAL, MAX_PACKETS,
   readSettings, validInterval, validPackets, validTarget, validTimeout,
-  type CloseAction, type Host, type Settings, type Theme,
+  type CloseAction, type Host, type Settings,
 } from './settings';
 import {
   Series, bucketWindow, formatResultsJson, statsToSummary,
@@ -19,6 +26,7 @@ import {
 } from './statistics';
 import { displayName, formatStamp, type RunDetail, type RunInfo } from './records';
 
+const messageApi = useMessage();
 const native = isTauri();
 const hosts = ref<Host[]>([]);
 const byId = computed(() => new Map(hosts.value.map((host) => [host.id, host])));
@@ -35,7 +43,6 @@ const ending = ref(false);
 const loadingHistory = ref(false);
 const exporting = ref(false);
 const exportNotice = ref<{ text: string; kind: 'empty' | 'info' | 'error' } | null>(null);
-const toast = ref<{ text: string; kind: 'info' | 'error' } | null>(null);
 /** 连续失败达到阈值的告警目标：id → 最近一次异常描述。 */
 const alerting = shallowReactive<Record<string, string>>(Object.create(null));
 const alertingCount = computed(() => Object.keys(alerting).length);
@@ -46,16 +53,19 @@ const pendingSaves = ref(0);
 const closing = ref(false);
 const input = ref('');
 const group = ref(DEFAULT_GROUP);
+const addModalOpen = ref(false);
+const batchFeedback = ref('');
+const editingGroupId = ref<string | null>(null);
 const query = ref('');
 const filter = ref<string | null>(null);
-const theme = ref<Theme>('system');
+const theme = themeMode;
 const closeAction = ref<CloseAction>('tray');
-const interval = ref<number | string>(DEFAULT_INTERVAL);
-const timeout = ref<number | string>(DEFAULT_TIMEOUT);
-const packets = ref(0);
+const interval = ref<number | null>(DEFAULT_INTERVAL);
+const timeout = ref<number | null>(DEFAULT_TIMEOUT);
+const packets = ref<number | null>(0);
 const saveResults = ref(true);
 const sort = ref<'name' | 'average' | 'loss'>('name');
-const message = ref('');
+const sortDir = ref<'asc' | 'desc'>('asc');
 const setupError = ref('');
 const databaseError = ref('');
 const saveError = ref('');
@@ -87,19 +97,25 @@ const trendHost = ref<Host | null>(null);
 const trendBucket = ref<number | null>(null);
 let lastInterval = DEFAULT_INTERVAL;
 let lastTimeout = DEFAULT_TIMEOUT;
+let lastPackets = 0;
 let lastQueuedSettings = '';
 let savePending: Promise<void> = Promise.resolve();
 let closeListener: UnlistenFn | undefined;
 let probeListener: UnlistenFn | undefined;
 let trayListener: UnlistenFn | undefined;
 let finishedListener: UnlistenFn | undefined;
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let targetUpdateTimer: ReturnType<typeof setTimeout> | undefined;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let attentionAt = 0;
 const failureStreak = new Map<string, number>();
 const ALERT_STREAK = 3;
 const emptySummary = new Series().summary();
+
+const SORT_OPTIONS: SelectOption[] = [
+  { label: '按名称', value: 'name' },
+  { label: '按平均延迟', value: 'average' },
+  { label: '按丢包率', value: 'loss' },
+];
 
 interface ProbeOutcome {
   id: string;
@@ -118,6 +134,12 @@ const groups = computed(() => {
   const counts = new Map<string, number>();
   for (const { group } of hosts.value) counts.set(group, (counts.get(group) ?? 0) + 1);
   return [...counts].map(([name, count]) => ({ name, count }));
+});
+const groupNames = computed(() => groups.value.map(({ name }) => name));
+const hostGroupOptions = computed<SelectOption[]>(() => {
+  const names = new Set<string>([DEFAULT_GROUP]);
+  for (const name of groupNames.value) names.add(name);
+  return [...names].map((name) => ({ label: name, value: name }));
 });
 /** 左侧当前激活的是分组（上半部）还是保存的结果（下半部），两者互斥。 */
 const scope = ref<'group' | 'run'>('group');
@@ -185,18 +207,32 @@ function seriesOf(id: string): Series {
 }
 
 function entriesOf(list: readonly Host[]) {
+  const factor = sortDir.value === 'asc' ? 1 : -1;
   return list
     .map((host) => ({ host, stats: statsOf(host.id) }))
     .sort((a, b) => {
       const byName = () => a.host.name.localeCompare(b.host.name, 'zh-CN') || a.host.host.localeCompare(b.host.host);
-      if (sort.value === 'name') return byName();
+      if (sort.value === 'name') return byName() * factor;
       const first = a.stats[sort.value];
       const second = b.stats[sort.value];
       if (first === second) return byName();
       if (first === null) return 1;
       if (second === null) return -1;
-      return first - second;
+      return (first - second) * factor;
     });
+}
+
+function toggleSort(column: 'name' | 'average' | 'loss'): void {
+  if (sort.value === column) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc';
+  } else {
+    sort.value = column;
+    sortDir.value = 'asc';
+  }
+}
+
+function toggleSortDir(): void {
+  sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc';
 }
 
 const visible = computed(() => entriesOf(filteredHosts.value));
@@ -237,6 +273,17 @@ function setVisibleTargets(action: 'select' | 'clear' | 'invert'): void {
   }
 }
 
+function openAddModal(): void {
+  if (!ready.value || closing.value || !!viewingRun.value) return;
+  if (scope.value === 'group' && filter.value) {
+    group.value = filter.value;
+  } else if (!group.value.trim()) {
+    group.value = DEFAULT_GROUP;
+  }
+  batchFeedback.value = '';
+  addModalOpen.value = true;
+}
+
 function batchAdd(): void {
   const targetGroup = group.value.trim() || DEFAULT_GROUP;
   const existing = new Set(hosts.value.filter(({ group }) => group === targetGroup).map(({ host }) => host.toLowerCase()));
@@ -269,12 +316,47 @@ function batchAdd(): void {
     const lines = invalidLines.slice(0, 5).join('、') + (invalidLines.length > 5 ? ' 等' : '');
     details.push('第 ' + lines + ' 行地址无效');
   }
-  message.value = details.join(' · ');
+  const summary = details.join(' · ');
   input.value = invalid.join('\n');
+  if (invalidLines.length) {
+    batchFeedback.value = summary;
+    showToast(summary, 'warning');
+  } else {
+    batchFeedback.value = '';
+    addModalOpen.value = false;
+    showToast(summary, added ? 'success' : 'warning');
+  }
   if (added && exportNotice.value?.kind === 'empty') exportNotice.value = null;
 }
 
+function openGroupPicker(host: Host): void {
+  if (closing.value || !!viewingRun.value) return;
+  editingGroupId.value = editingGroupId.value === host.id ? null : host.id;
+}
+
+function changeHostGroup(host: Host, nextRaw: string | null): void {
+  editingGroupId.value = null;
+  const targetGroup = (nextRaw ?? '').trim() || DEFAULT_GROUP;
+  if (targetGroup === host.group) return;
+  const duplicate = hosts.value.some((item) => (
+    item.id !== host.id
+    && item.group === targetGroup
+    && item.host.toLowerCase() === host.host.toLowerCase()
+  ));
+  if (duplicate) {
+    showToast('分组「' + targetGroup + '」里已存在 ' + host.host, 'warning');
+    return;
+  }
+  const previousGroup = host.group;
+  host.group = targetGroup;
+  if (filter.value === previousGroup && !groups.value.some(({ name }) => name === previousGroup)) {
+    filter.value = null;
+  }
+  showToast('已将 ' + (host.name || host.host) + ' 移至「' + targetGroup + '」', 'success');
+}
+
 function removeHost(host: Host): void {
+  if (editingGroupId.value === host.id) editingGroupId.value = null;
   hosts.value = hosts.value.filter(({ id }) => id !== host.id);
   delete series[host.id];
   delete seriesVersion[host.id];
@@ -289,6 +371,12 @@ function removeHost(host: Host): void {
       databaseError.value = errorMessage(error);
     });
   }
+}
+
+function confirmRemoveHost(host: Host): void {
+  const label = host.name || host.host;
+  removeHost(host);
+  showToast('已删除目标 ' + label);
 }
 
 /** 清空这些目标的样本：内存统计归零、数据库历史删除、连续失败告警解除。 */
@@ -458,18 +546,15 @@ function clearRunStats(): void {
 
 function validateRunInput(): boolean {
   if (!validInterval(interval.value) || !validTimeout(timeout.value)) {
-    message.value = '请检查探测间隔和超时设置';
-    showToast(message.value, 'error');
+    showToast('请检查探测间隔和超时设置', 'error');
     return false;
   }
   if (!validPackets(packets.value)) {
-    message.value = '每目标包数须在 0–' + MAX_PACKETS + ' 内';
-    showToast(message.value, 'error');
+    showToast('每目标包数须在 0–' + MAX_PACKETS + ' 内', 'error');
     return false;
   }
   if (!activeCount.value) {
-    message.value = scopeLabel.value + '里没有启用的目标';
-    showToast(message.value, 'error');
+    showToast(scopeLabel.value + '里没有启用的目标', 'error');
     return false;
   }
   // 先落库，Rust 侧的白名单校验才能通过。
@@ -488,11 +573,11 @@ async function runSession(
   if (!validateRunInput()) return false;
   // 无论从结果页还是托盘发起，启动后都回到实时表格。
   page.value = 'monitor';
-  // validateRunInput 已确认这两项是合法整数，这里是数字收窄而非重新校验。
+  // validateRunInput 已确认这三项是合法整数，这里是数字收窄而非重新校验。
   lastInterval = Number(interval.value);
   lastTimeout = Number(timeout.value);
+  lastPackets = Number(packets.value);
   databaseError.value = '';
-  message.value = '';
   clearAlerts();
   starting.value = true;
   try {
@@ -509,7 +594,7 @@ async function runSession(
     }
     running.value = true;
     const record = await monitor.start(lastInterval, lastTimeout, probeTargets(), {
-      packets: packets.value,
+      packets: lastPackets,
       save: persist,
       run: runId,
     });
@@ -626,8 +711,7 @@ async function finishSession(): Promise<void> {
   clearRunStats();
   resetSeries();
   if (!run) {
-    message.value = '本次结果未保存';
-    showToast(message.value);
+    showToast('本次结果未保存');
     return;
   }
   try {
@@ -637,11 +721,10 @@ async function finishSession(): Promise<void> {
     });
     if (record.sampleCount === 0) {
       await invoke('delete_run', { id: record.id });
-      message.value = '本次没有样本，未生成结果';
+      showToast('本次没有样本，未生成结果', 'warning');
     } else {
-      message.value = '已保存为「' + record.name + '」';
+      showToast('已保存为「' + record.name + '」', 'success');
     }
-    showToast(message.value);
     await loadRuns();
   } catch (error) {
     databaseError.value = errorMessage(error);
@@ -693,7 +776,7 @@ function settingsValue(): string {
     hosts: hosts.value,
     theme: theme.value,
     closeAction: closeAction.value,
-    packets: packets.value,
+    packets: lastPackets,
     saveResults: saveResults.value,
     interval: lastInterval,
     timeout: lastTimeout,
@@ -729,6 +812,7 @@ watch([hosts, theme, closeAction, packets, saveResults, interval, timeout, trend
   if (!ready.value) return;
   if (validInterval(interval.value)) lastInterval = interval.value;
   if (validTimeout(timeout.value)) lastTimeout = timeout.value;
+  if (validPackets(packets.value)) lastPackets = packets.value;
   const value = settingsValue();
   if (value === lastQueuedSettings && !saveError.value) return;
   lastQueuedSettings = value;
@@ -743,7 +827,7 @@ watch([hosts, theme, closeAction, packets, saveResults, interval, timeout, trend
 // 全部目标取消勾选后没有可探测的对象，直接停掉，避免界面显示运行中却空转。
 watch(activeCount, (count) => {
   if (!running.value || count > 0 || closing.value) return;
-  message.value = '没有启用的目标，监测已暂停';
+  showToast('没有启用的目标，监测已暂停', 'warning');
   void pause();
 });
 
@@ -773,13 +857,8 @@ async function writeClipboard(text: string): Promise<void> {
   }
 }
 
-function showToast(text: string, kind: 'info' | 'error' = 'info'): void {
-  toast.value = { text, kind };
-  if (toastTimer !== undefined) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toast.value = null;
-    toastTimer = undefined;
-  }, 2500);
+function showToast(text: string, kind: 'info' | 'success' | 'warning' | 'error' = 'info'): void {
+  messageApi[kind](text, { duration: kind === 'error' ? 3500 : 2500 });
 }
 
 async function copyJson(): Promise<void> {
@@ -794,7 +873,21 @@ async function copyJson(): Promise<void> {
   const items = checkedEntries.value;
   try {
     await writeClipboard(formatResultsJson(items));
-    showToast('已复制 ' + items.length + ' 个目标的 JSON。');
+    showToast('已复制 ' + items.length + ' 个目标的 JSON。', 'success');
+  } catch (error) {
+    showToast('复制失败：' + errorMessage(error), 'error');
+  }
+}
+
+/** 单行复制：只复制这一目标的统计 JSON，且要求该目标已勾选「启用」。 */
+async function copyTargetJson(host: Host): Promise<void> {
+  if (!host.active) {
+    showToast('请先勾选「启用」再复制该目标的 JSON。', 'error');
+    return;
+  }
+  try {
+    await writeClipboard(formatResultsJson([{ host, stats: statsOf(host.id) }]));
+    showToast('已复制 ' + (host.name || host.host) + ' 的 JSON。', 'success');
   } catch (error) {
     showToast('复制失败：' + errorMessage(error), 'error');
   }
@@ -887,7 +980,6 @@ async function viewRun(run: RunInfo): Promise<void> {
   // 上下互斥：查看保存结果前先结束正在继续的结果组。
   if (sessionActive.value) await endSession();
   loadingHistory.value = true;
-  message.value = '';
   try {
     const detail = await invoke<RunDetail>('load_run_stats', { id: run.id });
     applyRunDetail(detail);
@@ -906,8 +998,6 @@ async function removeRun(run: RunInfo): Promise<void> {
     return;
   }
   const label = displayName(run);
-  const confirmed = window.confirm('删除结果「' + label + '」及其 ' + run.sampleCount + ' 条样本？');
-  if (!confirmed) return;
   try {
     await invoke('delete_run', { id: run.id });
     if (viewingRun.value?.id === run.id) {
@@ -920,7 +1010,7 @@ async function removeRun(run: RunInfo): Promise<void> {
     if (currentRun.value?.id === run.id) currentRun.value = null;
     if (renameId.value === run.id) renameId.value = null;
     await loadRuns();
-    showToast('已删除结果「' + label + '」');
+    showToast('已删除结果「' + label + '」', 'success');
   } catch (error) {
     runsError.value = errorMessage(error);
   }
@@ -1080,7 +1170,7 @@ onMounted(async () => {
     hosts.value = settings.hosts;
     theme.value = settings.theme;
     closeAction.value = settings.closeAction;
-    packets.value = settings.packets;
+    packets.value = lastPackets = settings.packets;
     saveResults.value = settings.saveResults;
     interval.value = lastInterval = settings.interval;
     timeout.value = lastTimeout = settings.timeout;
@@ -1094,8 +1184,7 @@ onMounted(async () => {
         if (!running.value) return;
         running.value = false;
         clearAlerts();
-        message.value = '已完成每目标 ' + payload.rounds + ' 个包，可继续或结束';
-        showToast(message.value);
+        showToast('已完成每目标 ' + payload.rounds + ' 个包，可继续或结束', 'success');
         void loadRuns();
       });
       trayListener = await listen<string>('tray-command', ({ payload }) => {
@@ -1123,13 +1212,11 @@ onMounted(async () => {
           }
           // 保存失败也不能把窗口卡住：配置还在内存里，退出前仍会再尝试保存。
           if (saveError.value) {
-            message.value = saveError.value;
             showToast(saveError.value, 'error');
           }
           await window.hide();
         } catch (error) {
-          message.value = '收进托盘失败：' + errorMessage(error);
-          showToast(message.value, 'error');
+          showToast('收进托盘失败：' + errorMessage(error), 'error');
         }
       });
     }
@@ -1149,7 +1236,6 @@ watch([hosts, interval, timeout], () => {
   }, 300);
 }, { deep: true });
 onUnmounted(() => {
-  if (toastTimer !== undefined) clearTimeout(toastTimer);
   if (targetUpdateTimer !== undefined) clearTimeout(targetUpdateTimer);
   if (saveTimer !== undefined) clearTimeout(saveTimer);
   void pause();
@@ -1161,40 +1247,99 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main :data-theme="theme">
+  <main>
     <aside>
       <div class="side-top">
-        <div class="brand"><span aria-hidden="true">◉</span> PingLedger <small>0.1.2</small></div>
+        <div class="brand">
+          <AppIcon name="pulse" :size="20" class="brand-mark" />
+          <div class="brand-text">
+            <span class="brand-name">PingLedger</span>
+            <small>0.1.2</small>
+          </div>
+        </div>
         <nav aria-label="目标分组">
-          <button class="group-button" :class="{ chosen: scope === 'group' && filter === null }"
-            :aria-pressed="scope === 'group' && filter === null" title="切换到全部目标"
-            @click="selectGroup(null)">
-            <span class="group-name">全部目标</span><span class="group-count">{{ hosts.length }}</span>
+          <button
+            type="button"
+            class="group-button"
+            :class="{ chosen: scope === 'group' && filter === null }"
+            :aria-pressed="scope === 'group' && filter === null"
+            title="切换到全部目标"
+            @click="selectGroup(null)"
+          >
+            <span class="group-label">
+              <AppIcon name="folder" :size="13" class="group-icon" />
+              <span class="group-name">全部目标</span>
+            </span>
+            <span class="group-count">{{ hosts.length }}</span>
           </button>
-          <button v-for="item in groups" :key="item.name" class="group-button"
+          <button
+            v-for="item in groups"
+            :key="item.name"
+            type="button"
+            class="group-button"
             :class="{ chosen: scope === 'group' && filter === item.name }"
             :aria-pressed="scope === 'group' && filter === item.name"
-            :title="item.name + ' · 切换监测范围'" @click="selectGroup(item.name)">
-            <span class="group-name">{{ item.name }}</span><span class="group-count">{{ item.count }}</span>
+            :title="item.name + ' · 切换监测范围'"
+            @click="selectGroup(item.name)"
+          >
+            <span class="group-label">
+              <AppIcon name="tag" :size="12" class="group-icon" />
+              <span class="group-name">{{ item.name }}</span>
+            </span>
+            <span class="group-count">{{ item.count }}</span>
           </button>
         </nav>
       </div>
-      <ResultsList :runs="runs" :current-id="scope === 'run' ? currentRun?.id ?? null : null"
-        :viewing-id="viewingRun?.id ?? null" :session-active="sessionActive" :loading="runsLoading"
-        :error="runsError" @open="viewRun" @rename="requestRename" @remove="removeRun"
-        @show-all="openResults" />
+      <ResultsList
+        :runs="runs"
+        :current-id="scope === 'run' ? currentRun?.id ?? null : null"
+        :viewing-id="viewingRun?.id ?? null"
+        :session-active="sessionActive"
+        :loading="runsLoading"
+        :error="runsError"
+        @open="viewRun"
+        @rename="requestRename"
+        @remove="removeRun"
+        @show-all="openResults"
+      />
     </aside>
 
     <section class="workspace">
       <nav class="top-tabs" aria-label="页面">
-        <button type="button" :class="{ chosen: page === 'monitor' }" :aria-pressed="page === 'monitor'"
-          @click="page = 'monitor'">监测</button>
-        <button type="button" :class="{ chosen: page === 'results' }" :aria-pressed="page === 'results'"
-          @click="openResults">保存结果列表 <span v-if="runs.length" class="tab-count">{{ runs.length }}</span></button>
-        <button type="button" :class="{ chosen: page === 'settings' }" :aria-pressed="page === 'settings'"
-          @click="page = 'settings'">设置</button>
+        <button
+          type="button"
+          class="top-tab"
+          :class="{ chosen: page === 'monitor' }"
+          :aria-pressed="page === 'monitor'"
+          @click="page = 'monitor'"
+        >
+          <AppIcon name="activity" :size="14" />
+          <span>监测</span>
+        </button>
+        <button
+          type="button"
+          class="top-tab"
+          :class="{ chosen: page === 'results' }"
+          :aria-pressed="page === 'results'"
+          @click="openResults"
+        >
+          <AppIcon name="history" :size="14" />
+          <span>保存结果列表</span>
+          <span v-if="runs.length" class="tab-count">{{ runs.length }}</span>
+        </button>
+        <button
+          type="button"
+          class="top-tab"
+          :class="{ chosen: page === 'settings' }"
+          :aria-pressed="page === 'settings'"
+          @click="page = 'settings'"
+        >
+          <AppIcon name="settings" :size="14" />
+          <span>设置</span>
+        </button>
         <span class="controls-spacer"></span>
-        <span v-if="sessionActive" class="running-badge" role="status">
+        <span v-if="sessionActive" class="running-badge" :class="{ paused: !running }" role="status">
+          <span class="status-dot" aria-hidden="true"></span>
           {{ running ? '监测中' : '已暂停' }} · {{ activeCount }} 个目标
         </span>
       </nav>
@@ -1203,206 +1348,651 @@ onUnmounted(() => {
         <h1 class="visually-hidden">网络监测</h1>
 
         <div class="controls">
-          <label class="field">间隔 ms
-            <input v-model.number="interval" type="number" min="250" :max="MAX_INTERVAL" step="1"
-              :aria-invalid="!validInterval(interval)" :disabled="!ready || running || closing">
-          </label>
-          <label class="field">超时 ms
-            <input v-model.number="timeout" type="number" min="100" max="5000" step="1"
-              :aria-invalid="!validTimeout(timeout)" :disabled="!ready || running || closing">
-          </label>
-          <label class="field">每目标包数
-            <input v-model.number="packets" type="number" min="0" :max="MAX_PACKETS" step="1"
-              :aria-invalid="!validPackets(packets)" :disabled="!ready || running || closing"
-              title="0 表示持续监测">
-          </label>
-          <label class="switch">
-            <input v-model="saveResults" type="checkbox"
-              :disabled="!ready || closing || sessionActive || !!viewingRun">
-            <span>保存结果</span>
-          </label>
+          <div class="control-field">
+            <span class="field-label">探测间隔</span>
+            <NInputNumber
+              v-model:value="interval"
+              size="small"
+              :min="250"
+              :max="MAX_INTERVAL"
+              :step="100"
+              :precision="0"
+              :show-button="false"
+              :status="validInterval(interval) ? undefined : 'error'"
+              :disabled="!ready || running || closing"
+              placeholder="1000"
+              class="num-input"
+            >
+              <template #suffix><span class="input-unit">ms</span></template>
+            </NInputNumber>
+          </div>
+
+          <div class="control-field">
+            <span class="field-label">超时时间</span>
+            <NInputNumber
+              v-model:value="timeout"
+              size="small"
+              :min="100"
+              :max="5000"
+              :step="100"
+              :precision="0"
+              :show-button="false"
+              :status="validTimeout(timeout) ? undefined : 'error'"
+              :disabled="!ready || running || closing"
+              placeholder="1000"
+              class="num-input"
+            >
+              <template #suffix><span class="input-unit">ms</span></template>
+            </NInputNumber>
+          </div>
+
+          <div class="control-field">
+            <NTooltip :delay="250">
+              <template #trigger>
+                <span class="field-label">每目标包数</span>
+              </template>
+              填 0 表示持续监测，正整数表示每个目标发完指定包数后自动暂停
+            </NTooltip>
+            <NInputNumber
+              v-model:value="packets"
+              size="small"
+              :min="0"
+              :max="MAX_PACKETS"
+              :step="10"
+              :precision="0"
+              :show-button="false"
+              :status="validPackets(packets) ? undefined : 'error'"
+              :disabled="!ready || running || closing"
+              placeholder="0 = 持续"
+              class="num-input packets-input"
+            >
+              <template #suffix><span class="input-unit">{{ packets === 0 ? '持续' : '包' }}</span></template>
+            </NInputNumber>
+          </div>
+
+          <NTooltip :delay="250">
+            <template #trigger>
+              <div class="control-switch">
+                <NSwitch
+                  v-model:value="saveResults"
+                  size="small"
+                  :disabled="!ready || closing || sessionActive || !!viewingRun"
+                />
+                <span class="switch-label" :class="{ disabled: !ready || closing || sessionActive || !!viewingRun }">
+                  保存结果
+                </span>
+              </div>
+            </template>
+            开启后写入本地数据库并可归档导出；关闭则样本仅留在内存中
+          </NTooltip>
+
           <div class="session-actions">
             <template v-if="running">
-              <button class="primary" type="button" :disabled="draining || closing" @click="pause">
+              <NButton
+                size="small"
+                type="primary"
+                :loading="draining"
+                :disabled="closing"
+                @click="pause"
+              >
+                <template #icon><AppIcon name="pause" :size="13" /></template>
                 {{ draining ? '停止中…' : '暂停监测' }}
-              </button>
-              <button type="button" :disabled="draining || closing || ending" @click="endSession">结束监测</button>
+              </NButton>
+              <NButton
+                size="small"
+                :loading="ending"
+                :disabled="draining || closing"
+                @click="endSession"
+              >
+                <template #icon><AppIcon name="square" :size="12" /></template>
+                结束监测
+              </NButton>
             </template>
             <template v-else-if="viewingRun">
-              <button class="primary" type="button" :disabled="!canOperate || starting" @click="continueSession">
+              <NButton
+                size="small"
+                type="primary"
+                :loading="starting"
+                :disabled="!canOperate"
+                @click="continueSession"
+              >
+                <template #icon><AppIcon name="play" :size="13" /></template>
                 {{ starting ? '启动中…' : '继续监测' }}
-              </button>
-              <button type="button" :disabled="starting || closing" @click="newTest">开始新测试</button>
+              </NButton>
+              <NButton size="small" :disabled="starting || closing" @click="newTest">
+                开始新测试
+              </NButton>
             </template>
             <template v-else-if="currentRun || transient">
-              <button class="primary" type="button" :disabled="!canOperate || starting" @click="continueSession">
+              <NButton
+                size="small"
+                type="primary"
+                :loading="starting"
+                :disabled="!canOperate"
+                @click="continueSession"
+              >
+                <template #icon><AppIcon name="play" :size="13" /></template>
                 {{ starting ? '启动中…' : '继续监测' }}
-              </button>
-              <button type="button" :disabled="starting || closing || ending" @click="endSession">结束监测</button>
+              </NButton>
+              <NButton
+                size="small"
+                :loading="ending"
+                :disabled="starting || closing"
+                @click="endSession"
+              >
+                <template #icon><AppIcon name="square" :size="12" /></template>
+                结束监测
+              </NButton>
             </template>
-            <button v-else class="primary" type="button" :disabled="!canOperate || starting" @click="startNew">
+            <NButton
+              v-else
+              size="small"
+              type="primary"
+              :loading="starting"
+              :disabled="!canOperate"
+              @click="startNew"
+            >
+              <template #icon><AppIcon name="play" :size="13" /></template>
               {{ starting ? '启动中…' : '开始监测' }}
-            </button>
+            </NButton>
           </div>
+
           <span class="controls-spacer"></span>
-          <button :disabled="!ready || loadingHistory || exporting || closing" @click="exportXlsx">
-            {{ exporting ? '导出中…' : '导出 XLSX' }}
-          </button>
-          <button :disabled="!ready || loadingHistory || closing" title="复制已勾选目标的 JSON 结果" @click="copyJson">
-            复制 JSON
-          </button>
+
+          <div class="export-actions">
+            <NButton
+              size="small"
+              :loading="exporting"
+              :disabled="!ready || loadingHistory || closing"
+              @click="exportXlsx"
+            >
+              <template #icon><AppIcon name="download" :size="14" /></template>
+              {{ exporting ? '导出中…' : '导出 XLSX' }}
+            </NButton>
+            <NTooltip :delay="250">
+              <template #trigger>
+                <NButton
+                  size="small"
+                  :disabled="!ready || loadingHistory || closing"
+                  @click="copyJson"
+                >
+                  <template #icon><AppIcon name="copy" :size="14" /></template>
+                  复制 JSON
+                </NButton>
+              </template>
+              复制已勾选目标的统计 JSON
+            </NTooltip>
+          </div>
         </div>
 
-        <p v-if="ready && scopedHosts.length && !activeCount" class="notice muted" role="status">
-          {{ scopeLabel }}里没有启用的目标，勾选后才能开始监测。
+        <p
+          v-if="exportNotice"
+          class="notice export-notice"
+          :class="{ error: exportNotice.kind === 'error' }"
+          :role="exportNotice.kind === 'error' ? 'alert' : 'status'"
+        >
+          {{ exportNotice.text }}
         </p>
 
-        <p v-if="exportNotice" class="notice export-notice" :class="{ error: exportNotice.kind === 'error' }"
-          :role="exportNotice.kind === 'error' ? 'alert' : 'status'">{{ exportNotice.text }}</p>
-
-        <p v-if="setupError || databaseError || saveError" class="notice error" role="alert">{{ setupError || databaseError || saveError }}</p>
+        <p v-if="setupError || databaseError || saveError" class="notice error" role="alert">
+          {{ setupError || databaseError || saveError }}
+        </p>
 
         <div v-if="viewingRun" class="notice record-banner" role="status">
-          <span>正在查看结果：<strong>{{ displayName(viewingRun) }}</strong> ·
+          <span>
+            正在查看结果：<strong>{{ displayName(viewingRun) }}</strong> ·
             {{ formatStamp(viewingRun.startedAt) }}<template v-if="viewingRun.endedAt"> – {{ formatStamp(viewingRun.endedAt) }}</template>
-            · {{ viewingRun.sampleCount }} 条样本</span>
-          <button type="button" @click="newTest">返回实时</button>
-        </div>
-
-      <div class="panel monitor-panel">
-        <div class="toolbar">
-          <input v-model="query" type="search" aria-label="搜索目标" placeholder="搜索 IP、域名或备注">
-          <select v-model="sort" aria-label="目标排序">
-            <option value="name">按名称</option>
-            <option value="average">按平均延迟</option>
-            <option value="loss">按丢包率</option>
-          </select>
-          <span v-if="currentTimeouts" class="timeout-badge" role="status">{{ currentTimeouts }} 个目标超时</span>
-          <span v-if="alertingCount" class="timeout-badge alert-badge" role="status" :title="alertingNames">
-            {{ alertingCount }} 个目标连续异常
+            · {{ viewingRun.sampleCount }} 条样本
           </span>
-          <span v-if="pendingSaves" class="saving">保存中…</span>
+          <NButton size="tiny" secondary type="primary" @click="newTest">返回实时</NButton>
         </div>
-        <div class="scroll" tabindex="0" role="region" aria-label="探测结果">
-          <table class="monitor-table" aria-label="目标监测结果">
-            <colgroup>
-              <col class="col-enable"><col class="col-target"><col class="col-trend">
-              <col class="col-current"><col class="col-value"><col class="col-pair">
-              <col class="col-value"><col class="col-value"><col class="col-value">
-              <col class="col-count"><col class="col-action">
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <div class="enable-header">
-                    <input type="checkbox" aria-label="启用当前筛选结果" :disabled="selectionDisabled"
-                      :title="selectionState === 'all' ? '取消全选当前筛选结果' : '全选当前筛选结果'"
-                      :checked="selectionState === 'all'" :indeterminate.prop="selectionState === 'mixed'"
-                      :aria-checked="selectionState === 'mixed' ? 'mixed' : selectionState === 'all'"
-                      @change="setVisibleTargets(selectionState === 'all' ? 'clear' : 'select')">
-                    <span>启用</span>
-                    <button type="button" :disabled="selectionDisabled" title="反选当前筛选结果"
-                      @click="setVisibleTargets('invert')">反选</button>
-                  </div>
-                </th>
-                <th scope="col">目标 / 备注</th>
-                <th scope="col" title="点击可查看整个时间窗的整体曲线">趋势</th>
-                <th scope="col" title="最近一次探测结果">当前</th>
-                <th scope="col" title="时间窗口内所有回包的平均延迟">平均</th>
-                <th scope="col" title="回包延迟的最小值与最大值">最小 / 最大</th>
-                <th scope="col" title="P95：95% 的样本延迟不超过该值，忽略最慢 5% 的尖刺">P95</th>
-                <th scope="col" title="超时 + 不可达 占总样本的比例">丢包 %</th>
-                <th scope="col" title="相邻两次成功回包延迟差的绝对值平均，遇到超时/不可达会断开">抖动</th>
-                <th scope="col" title="实时视图最多加载 10,000 条；保存的结果显示该结果的全部样本">样本</th>
-                <th scope="col" title="批量操作只作用于勾选「启用」的目标">
-                  <span class="visually-hidden">批量操作</span>
-                  <div class="actions">
-                    <button class="row-action reset" type="button" title="批量重置已选择目标的样本"
-                      aria-label="批量重置已选择目标的样本" :disabled="!ready || closing || !!viewingRun"
-                      @click="resetCheckedSamples">↺</button>
-                    <button class="row-action remove" type="button" title="批量删除已选择目标"
-                      aria-label="批量删除已选择目标" :disabled="!ready || closing || !!viewingRun"
-                      @click="removeCheckedHosts">×</button>
-                  </div>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="{ host, stats } in visible" :key="host.id">
-                <td><input v-model="host.active" type="checkbox" :aria-label="'启用 ' + host.host"
-                  :disabled="closing || !!viewingRun"></td>
-                <td class="target-cell">
-                  <input v-model="host.name" class="name" :placeholder="host.host" :aria-label="'备注 ' + host.host"
-                    :title="host.name" :disabled="closing || !!viewingRun">
-                  <small :title="host.host + ' · ' + host.group">{{ host.host }} · {{ host.group }}</small>
-                  <small v-if="liveError(host.id)" class="error" :title="liveError(host.id)">{{ liveError(host.id) }}</small>
-                </td>
-                <td class="trend-cell"
-                  :title="stats.count ? stats.count + ' 条样本 · 平均 ' + formatMs(stats.average) + ' ms' : undefined">
-                  <button class="trend-button" type="button" title="查看整体曲线"
-                    :aria-label="'查看 ' + host.host + ' 的整体曲线'" @click="openTrend(host)">
-                    <svg v-if="stats.trend" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-                      <path :d="stats.trend" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
-                        vector-effect="non-scaling-stroke" />
-                    </svg>
-                    <span v-else class="muted">—</span>
-                  </button>
-                </td>
-                <td><span class="result" :class="liveError(host.id) ? 'failed' : stats.last?.status">
-                  {{ liveError(host.id) ? '探测错误' : formatCurrent(stats.last) }}
-                </span></td>
-                <td>{{ formatMs(stats.average) }}</td><td>{{ formatMs(stats.minimum) }} / {{ formatMs(stats.maximum) }}</td>
-                <td>{{ formatMs(stats.p95) }}</td><td :class="{ error: (stats.loss ?? 0) > 0 }">{{ stats.loss?.toFixed(2) ?? '—' }}</td>
-                <td>{{ formatMs(stats.jitter) }}</td><td>{{ stats.count }}</td>
-                <td>
-                  <div class="actions">
-                    <button class="row-action reset" type="button" :title="resetHint"
-                      :aria-label="'重置样本 ' + host.host"
-                      :disabled="!ready || loadingHistory || closing"
-                      @click="resetSamples(host)">↺</button>
-                    <button class="row-action remove" type="button" title="删除目标"
-                      :aria-label="'删除 ' + host.host" :disabled="closing || !!viewingRun"
-                      @click="removeHost(host)">×</button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-if="!visible.length && ready" class="empty">{{ hosts.length ? '没有匹配的目标。' : '在下方批量添加 IP 或域名。' }}</p>
+
+        <div class="panel monitor-panel">
+          <div class="toolbar">
+            <NInput
+              v-model:value="query"
+              size="small"
+              clearable
+              class="search-input"
+              aria-label="搜索目标"
+              placeholder="搜索 IP、域名或备注"
+            >
+              <template #prefix>
+                <AppIcon name="search" :size="14" class="search-prefix-icon" />
+              </template>
+            </NInput>
+
+            <div class="sort-group">
+              <NSelect
+                v-model:value="sort"
+                size="small"
+                :options="SORT_OPTIONS"
+                aria-label="目标排序"
+                class="sort-select"
+              />
+              <NTooltip :delay="250">
+                <template #trigger>
+                  <NButton
+                    size="small"
+                    secondary
+                    class="sort-dir-btn"
+                    :aria-label="sortDir === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'"
+                    @click="toggleSortDir"
+                  >
+                    <template #icon>
+                      <AppIcon :name="sortDir === 'asc' ? 'arrow-up' : 'arrow-down'" :size="14" />
+                    </template>
+                  </NButton>
+                </template>
+                {{ sortDir === 'asc' ? '升序（点击切换降序）' : '降序（点击切换升序）' }}
+              </NTooltip>
+            </div>
+
+            <span v-if="currentTimeouts" class="timeout-badge" role="status">{{ currentTimeouts }} 个目标超时</span>
+            <NTooltip v-if="alertingCount" :delay="150">
+              <template #trigger>
+                <span class="timeout-badge alert-badge" role="status">
+                  {{ alertingCount }} 个目标连续异常
+                </span>
+              </template>
+              异常目标：{{ alertingNames }}
+            </NTooltip>
+            <span v-if="pendingSaves" class="saving">保存中…</span>
+
+            <NTooltip :delay="250">
+              <template #trigger>
+                <NButton
+                  size="small"
+                  type="primary"
+                  secondary
+                  :disabled="!ready || closing || !!viewingRun"
+                  @click="openAddModal"
+                >
+                  <template #icon><AppIcon name="plus" :size="14" /></template>
+                  添加目标
+                </NButton>
+              </template>
+              {{ viewingRun ? '查看历史结果时不可添加目标' : '批量添加 IP 或域名目标' }}
+            </NTooltip>
+          </div>
+
+          <div class="scroll" tabindex="0" role="region" aria-label="探测结果">
+            <table class="monitor-table" aria-label="目标监测结果">
+              <colgroup>
+                <col class="col-enable"><col class="col-target"><col class="col-trend">
+                <col class="col-current"><col class="col-value"><col class="col-pair">
+                <col class="col-value"><col class="col-value"><col class="col-value">
+                <col class="col-count"><col class="col-action">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <div class="enable-header">
+                      <NCheckbox
+                        size="small"
+                        :disabled="selectionDisabled"
+                        :checked="selectionState === 'all'"
+                        :indeterminate="selectionState === 'mixed'"
+                        @update:checked="setVisibleTargets(selectionState === 'all' ? 'clear' : 'select')"
+                      />
+                      <span>启用</span>
+                      <button
+                        type="button"
+                        class="invert-btn"
+                        :disabled="selectionDisabled"
+                        title="反选当前筛选结果"
+                        @click="setVisibleTargets('invert')"
+                      >
+                        反选
+                      </button>
+                    </div>
+                  </th>
+                  <th scope="col">
+                    <button
+                      type="button"
+                      class="sort-th left"
+                      :class="{ active: sort === 'name' }"
+                      title="按名称排序"
+                      @click="toggleSort('name')"
+                    >
+                      <span>目标 / 备注</span>
+                      <AppIcon
+                        :name="sort === 'name' ? (sortDir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down'"
+                        :size="12"
+                        class="sort-th-icon"
+                      />
+                    </button>
+                  </th>
+                  <th scope="col" title="点击可查看整个时间窗的整体曲线">趋势</th>
+                  <th scope="col" title="最近一次探测结果">当前</th>
+                  <th scope="col" title="时间窗口内所有回包的平均延迟">
+                    <button
+                      type="button"
+                      class="sort-th right"
+                      :class="{ active: sort === 'average' }"
+                      @click="toggleSort('average')"
+                    >
+                      <AppIcon
+                        :name="sort === 'average' ? (sortDir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down'"
+                        :size="12"
+                        class="sort-th-icon"
+                      />
+                      <span>平均</span>
+                    </button>
+                  </th>
+                  <th scope="col" title="回包延迟的最小值与最大值">最小 / 最大</th>
+                  <th scope="col" title="P95：95% 的样本延迟不超过该值，忽略最慢 5% 的尖刺">P95</th>
+                  <th scope="col" title="超时 + 不可达 占总样本的比例">
+                    <button
+                      type="button"
+                      class="sort-th right"
+                      :class="{ active: sort === 'loss' }"
+                      @click="toggleSort('loss')"
+                    >
+                      <AppIcon
+                        :name="sort === 'loss' ? (sortDir === 'asc' ? 'arrow-up' : 'arrow-down') : 'arrow-up-down'"
+                        :size="12"
+                        class="sort-th-icon"
+                      />
+                      <span>丢包 %</span>
+                    </button>
+                  </th>
+                  <th scope="col" title="相邻两次成功回包延迟差的绝对值平均，遇到超时/不可达会断开">抖动</th>
+                  <th scope="col" title="实时视图最多加载 10,000 条；保存的结果显示该结果的全部样本">样本</th>
+                  <th scope="col" title="批量操作只作用于勾选「启用」的目标">
+                    <span class="visually-hidden">批量操作</span>
+                    <div class="actions">
+                      <NPopconfirm
+                        :disabled="!ready || closing || !!viewingRun || !checkedHosts.length"
+                        placement="bottom-end"
+                        :positive-button-props="{ type: 'warning', size: 'tiny' }"
+                        :negative-button-props="{ size: 'tiny' }"
+                        positive-text="重置"
+                        negative-text="取消"
+                        @positive-click="resetCheckedSamples"
+                      >
+                        <template #trigger>
+                          <button
+                            class="row-action"
+                            type="button"
+                            :title="checkedHosts.length ? '批量重置已勾选的 ' + checkedHosts.length + ' 个目标样本' : '请先勾选要重置样本的目标'"
+                            aria-label="批量重置已选择目标的样本"
+                            :disabled="!ready || closing || !!viewingRun || !checkedHosts.length"
+                          >
+                            <AppIcon name="rotate-ccw" :size="14" />
+                          </button>
+                        </template>
+                        确定清空已勾选的 {{ checkedHosts.length }} 个目标的全部样本？
+                      </NPopconfirm>
+
+                      <span class="row-action-spacer" aria-hidden="true"></span>
+
+                      <NPopconfirm
+                        :disabled="!ready || closing || !!viewingRun || !checkedHosts.length"
+                        placement="bottom-end"
+                        :positive-button-props="{ type: 'error', size: 'tiny' }"
+                        :negative-button-props="{ size: 'tiny' }"
+                        positive-text="删除"
+                        negative-text="取消"
+                        @positive-click="removeCheckedHosts"
+                      >
+                        <template #trigger>
+                          <button
+                            class="row-action danger-hover"
+                            type="button"
+                            :title="checkedHosts.length ? '批量删除已勾选的 ' + checkedHosts.length + ' 个目标' : '请先勾选要删除的目标'"
+                            aria-label="批量删除已选择目标"
+                            :disabled="!ready || closing || !!viewingRun || !checkedHosts.length"
+                          >
+                            <AppIcon name="trash" :size="14" />
+                          </button>
+                        </template>
+                        确定删除已勾选的 {{ checkedHosts.length }} 个目标及其所有历史样本？
+                      </NPopconfirm>
+                    </div>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="{ host, stats } in visible" :key="host.id">
+                  <td>
+                    <NCheckbox
+                      v-model:checked="host.active"
+                      size="small"
+                      :disabled="closing || !!viewingRun"
+                    />
+                  </td>
+                  <td class="target-cell">
+                    <input
+                      v-model="host.name"
+                      class="inline-name"
+                      :placeholder="host.host"
+                      :aria-label="'备注 ' + host.host"
+                      :title="host.name"
+                      :disabled="closing || !!viewingRun"
+                      @keydown.enter="($event.target as HTMLInputElement).blur()"
+                    >
+                    <div class="target-meta">
+                      <span class="target-host" :title="host.host">{{ host.host }}</span>
+                      <span class="target-dot" aria-hidden="true">·</span>
+                      <NPopover
+                        v-if="editingGroupId === host.id"
+                        :show="true"
+                        trigger="manual"
+                        placement="bottom-start"
+                        :show-arrow="false"
+                        @clickoutside="editingGroupId = null"
+                      >
+                        <template #trigger>
+                          <button
+                            type="button"
+                            class="group-chip active"
+                            :disabled="closing || !!viewingRun"
+                            @click.stop="editingGroupId = null"
+                          >
+                            <AppIcon name="tag" :size="10" />
+                            <span>{{ host.group }}</span>
+                          </button>
+                        </template>
+                        <div class="group-picker-pop">
+                          <span class="group-picker-title">移动分组（可输入新建）</span>
+                          <NSelect
+                            size="small"
+                            filterable
+                            tag
+                            :value="host.group"
+                            :options="hostGroupOptions"
+                            placeholder="选择或输入分组"
+                            style="width: 188px"
+                            @update:value="(val) => changeHostGroup(host, String(val ?? ''))"
+                          />
+                        </div>
+                      </NPopover>
+                      <button
+                        v-else
+                        type="button"
+                        class="group-chip"
+                        :disabled="closing || !!viewingRun"
+                        :title="viewingRun ? host.group : '点击切换所属分组'"
+                        @click.stop="openGroupPicker(host)"
+                      >
+                        <AppIcon name="tag" :size="10" />
+                        <span>{{ host.group }}</span>
+                      </button>
+                    </div>
+                    <small v-if="liveError(host.id)" class="error target-error" :title="liveError(host.id)">
+                      {{ liveError(host.id) }}
+                    </small>
+                  </td>
+                  <td
+                    class="trend-cell"
+                    :title="stats.count ? stats.count + ' 条样本 · 平均 ' + formatMs(stats.average) + ' ms' : undefined"
+                  >
+                    <button
+                      class="trend-button"
+                      type="button"
+                      title="查看整体曲线"
+                      :aria-label="'查看 ' + host.host + ' 的整体曲线'"
+                      @click="openTrend(host)"
+                    >
+                      <svg
+                        v-if="stats.trend"
+                        class="sparkline-svg"
+                        viewBox="0 0 120 32"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          :d="stats.trend"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          vector-effect="non-scaling-stroke"
+                        />
+                      </svg>
+                      <span v-else class="muted">—</span>
+                    </button>
+                  </td>
+                  <td>
+                    <span class="result" :class="liveError(host.id) ? 'failed' : stats.last?.status">
+                      {{ liveError(host.id) ? '探测错误' : formatCurrent(stats.last) }}
+                    </span>
+                  </td>
+                  <td>{{ formatMs(stats.average) }}</td>
+                  <td>{{ formatMs(stats.minimum) }} / {{ formatMs(stats.maximum) }}</td>
+                  <td>{{ formatMs(stats.p95) }}</td>
+                  <td :class="{ error: (stats.loss ?? 0) > 0 }">{{ stats.loss?.toFixed(2) ?? '—' }}</td>
+                  <td>{{ formatMs(stats.jitter) }}</td>
+                  <td>{{ stats.count }}</td>
+                  <td>
+                    <div class="actions">
+                      <NTooltip :delay="250">
+                        <template #trigger>
+                          <button
+                            class="row-action"
+                            type="button"
+                            :aria-label="'重置样本 ' + host.host"
+                            :disabled="!ready || loadingHistory || closing"
+                            @click="resetSamples(host)"
+                          >
+                            <AppIcon name="rotate-ccw" :size="14" />
+                          </button>
+                        </template>
+                        {{ resetHint }}
+                      </NTooltip>
+
+                      <NTooltip :delay="250">
+                        <template #trigger>
+                          <button
+                            class="row-action"
+                            type="button"
+                            :aria-label="'复制 ' + host.host + ' 的 JSON'"
+                            :disabled="!ready || loadingHistory || closing || !host.active"
+                            @click="copyTargetJson(host)"
+                          >
+                            <AppIcon name="copy" :size="14" />
+                          </button>
+                        </template>
+                        {{ host.active ? '复制该目标的 JSON' : '勾选「启用」后可复制该目标的 JSON' }}
+                      </NTooltip>
+
+                      <NPopconfirm
+                        :disabled="closing || !!viewingRun"
+                        placement="left"
+                        :positive-button-props="{ type: 'error', size: 'tiny' }"
+                        :negative-button-props="{ size: 'tiny' }"
+                        positive-text="删除"
+                        negative-text="取消"
+                        @positive-click="confirmRemoveHost(host)"
+                      >
+                        <template #trigger>
+                          <button
+                            class="row-action danger-hover"
+                            type="button"
+                            :title="viewingRun ? '查看历史结果时不可删除目标' : '删除目标及历史样本'"
+                            :aria-label="'删除 ' + host.host"
+                            :disabled="closing || !!viewingRun"
+                          >
+                            <AppIcon name="trash" :size="14" />
+                          </button>
+                        </template>
+                        确定删除「{{ host.name || host.host }}」及其全部历史样本？
+                      </NPopconfirm>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div v-if="!visible.length && ready" class="empty-state">
+              <p class="empty-text">{{ hosts.length ? '没有匹配当前筛选条件的目标。' : '还没有监测目标，点击下方按钮批量添加 IP 或域名。' }}</p>
+              <NButton
+                v-if="!hosts.length && !viewingRun"
+                size="small"
+                type="primary"
+                @click="openAddModal"
+              >
+                <template #icon><AppIcon name="plus" :size="14" /></template>
+                批量添加目标
+              </NButton>
+            </div>
+          </div>
+          <p class="table-note">延迟单位 ms · 实时表格每目标最多 10,000 条 · 点击趋势查看整体曲线 · 点击分组标签可移动目标分组</p>
         </div>
-        <p class="table-note">延迟单位 ms · 实时表格每目标最多 10,000 条 · 点击趋势查看整体曲线 · 关闭窗口可设置为收进托盘或直接退出</p>
       </div>
 
-      <form class="panel add" novalidate @submit.prevent="batchAdd">
-        <label class="target-input">批量添加
-          <textarea v-model="input" placeholder="每行一个地址，可追加备注&#10;127.0.0.1 本机" :disabled="!ready || closing || !!viewingRun"></textarea>
-        </label>
-        <div class="add-actions">
-          <label class="group-input">分组<input v-model="group" :disabled="!ready || closing || !!viewingRun"></label>
-          <button type="submit" :disabled="!ready || !input.trim() || closing || !!viewingRun">添加目标</button>
-        </div>
-      </form>
-      <p v-if="message" class="notice muted" role="status">{{ message }}</p>
-      </div>
+      <ResultsPage
+        v-if="page === 'results'"
+        :runs="runs"
+        :loading="runsLoading"
+        :error="runsError"
+        :viewing-id="viewingRun?.id ?? null"
+        :current-id="scope === 'run' ? currentRun?.id ?? null : null"
+        :session-active="sessionActive"
+        :rename-id="renameId"
+        :unchecked-counts="uncheckedCounts"
+        @view="viewRun"
+        @resume="continueViewed"
+        @export-run="exportSamples"
+        @remove="removeRun"
+        @rename="renameRun"
+        @refresh="loadRuns"
+        @rename-done="renameId = null"
+      />
 
-      <ResultsPage v-if="page === 'results'" :runs="runs" :loading="runsLoading" :error="runsError"
-        :viewing-id="viewingRun?.id ?? null" :current-id="scope === 'run' ? currentRun?.id ?? null : null"
-        :session-active="sessionActive" :rename-id="renameId" :unchecked-counts="uncheckedCounts"
-        @view="viewRun" @resume="continueViewed" @export-run="exportSamples"
-        @remove="removeRun" @rename="renameRun" @refresh="loadRuns" @rename-done="renameId = null" />
-
-      <SettingsPage v-if="page === 'settings'" v-model:theme="theme" v-model:close-action="closeAction"
-        :hosts="hosts.length" :runs="runs.length" />
-
+      <SettingsPage
+        v-if="page === 'settings'"
+        v-model:theme="theme"
+        v-model:close-action="closeAction"
+        :hosts="hosts.length"
+        :runs="runs.length"
+      />
     </section>
 
-    <TrendDialog v-if="trend" :title="trend.title" :subtitle="trend.subtitle" :since="trend.since"
-      :until="trend.until" :summary="trend.summary" :points="trend.points"
-      :loading="trendLoading" :error="trendError" :bucket="trendBucket"
-      @reload="reloadTrend" @close="closeTrend" />
+    <BatchAddModal
+      v-model:show="addModalOpen"
+      v-model:text="input"
+      v-model:group="group"
+      :groups="groupNames"
+      :disabled="!ready || closing || !!viewingRun"
+      :feedback="batchFeedback"
+      @submit="batchAdd"
+    />
 
-    <div class="toast-layer" role="status" aria-live="polite" aria-atomic="true">
-      <p v-if="toast" class="toast" :class="toast.kind">{{ toast.text }}</p>
-    </div>
+    <TrendDialog
+      :show="!!trend"
+      :title="trend?.title ?? ''"
+      :subtitle="trend?.subtitle ?? ''"
+      :since="trend?.since ?? 0"
+      :until="trend?.until ?? 0"
+      :summary="trend?.summary ?? null"
+      :points="trend?.points ?? []"
+      :loading="trendLoading"
+      :error="trendError"
+      :bucket="trendBucket"
+      @reload="reloadTrend"
+      @close="closeTrend"
+    />
   </main>
 </template>

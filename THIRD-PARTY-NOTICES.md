@@ -20,6 +20,7 @@ PingLedger 以 MIT 许可发布（见 [LICENSE](LICENSE)）。下面列出直接
 | 组件 | 版本 | 许可 |
 | --- | --- | --- |
 | [Vue](https://github.com/vuejs/core) | 3.5 | MIT |
+| [Naive UI](https://github.com/tusen-ai/naive-ui) | 2.x | MIT |
 | [@tauri-apps/api](https://github.com/tauri-apps/tauri) | 2.x | Apache-2.0 OR MIT |
 | [@tauri-apps/cli](https://github.com/tauri-apps/tauri) | 2.x | Apache-2.0 OR MIT |
 | [Vite](https://github.com/vitejs/vite) | 6.x | MIT |
